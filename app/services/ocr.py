@@ -72,3 +72,38 @@ def judge_quality(res: OcrResult) -> QualityVerdict:
     if avg < MIN_AVG_SCORE:
         return QualityVerdict(False, "LOW_CONFIDENCE", avg, chars)
     return QualityVerdict(True, None, avg, chars)
+
+
+OCR_PDF_MAX_PAGES = 10   # 스캔 PDF는 앞쪽 이 쪽수까지만 읽는다
+OCR_PDF_DPI = 170
+
+
+def pdf_has_text_layer(raw: bytes, min_chars: int = 30) -> bool:
+    """글자가 들어 있는 PDF인지(스캔한 그림 PDF는 False)."""
+    import pymupdf
+    with pymupdf.open(stream=raw, filetype="pdf") as d:
+        return any(len(pg.get_text().strip()) >= min_chars for pg in list(d)[:OCR_PDF_MAX_PAGES])
+
+
+def iter_ocr_inputs(path: str):
+    """사진이면 경로 하나, PDF면 쪽마다 그림(numpy)으로 바꿔 차례로 내보낸다."""
+    if not str(path).lower().endswith(".pdf"):
+        yield path
+        return
+    import numpy as np
+    import pymupdf
+    with pymupdf.open(path) as d:
+        for pg in list(d)[:OCR_PDF_MAX_PAGES]:
+            pix = pg.get_pixmap(dpi=OCR_PDF_DPI, colorspace=pymupdf.csRGB, alpha=False)
+            yield np.ascontiguousarray(np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, 3))
+
+
+def run_ocr_file(path: str) -> OcrResult:
+    """사진이든 PDF든 글자를 읽어 한 덩어리로 돌려준다."""
+    lines: list[str] = []
+    scores: list[float] = []
+    for img in iter_ocr_inputs(path):
+        r = run_ocr(img)
+        lines += r.lines
+        scores += r.scores
+    return OcrResult(lines=lines, scores=scores)
