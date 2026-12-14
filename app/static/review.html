@@ -458,7 +458,7 @@ function askMine(v,anchor,id){
     const why=v==="SAME"?"서류에 적힌 이름과 출생 연도가 회원 정보와 같아요. 이름과 출생 연도가 같은 다른 분일 수도 있어서 한 번만 확인해 주세요.":"서류에서 이름이나 출생 연도를 확인하지 못했어요. 본인의 서류인지 확인해 주세요.";
     const box=document.createElement("div");box.className="sent em askmine";
     box.innerHTML=`<b>본인의 서류가 맞나요?</b><div class="note">${why}</div><button class="btn ok y">본인 서류예요</button><button class="btn sub n">아니에요</button>`;
-    anchor.insertAdjacentElement("afterend",box);
+    anchor.insertAdjacentElement("afterend",box);box.scrollIntoView({behavior:"smooth",block:"center"});
     box.querySelector(".y").onclick=async()=>{box.remove();res(await ownerAnswer(id,true))};
     box.querySelector(".n").onclick=async()=>{box.remove();await ownerAnswer(id,false);res(false)};
   });
@@ -543,6 +543,11 @@ function showMerge(g,u,st,d,note){
     +((found.length||same.length)?`<div id="d2top">${top}<button class="btn" id="d2add">선택한 약 합치기</button></div>`:(maybe.length?"":`<div class="note">새로 합칠 약이 없어요.${vs.length||(d.diagnoses||[]).length?" 병명은 아래 카드에 합쳤어요.":""}</div>`))
     +(maybe.length?`<div id="d2cands"><div class="note">자동으로 연결하지 못한 약이에요. 서류에 적힌 약과 같은 약을 골라 주세요. 모르면 "선택 안 함"으로 두세요.</div>${candH}<button class="btn" id="d2addc">${(found.length||same.length)?"고른 약 합치기 (위 약을 먼저 합친 뒤 눌러요)":"선택한 약 합치기"}</button></div>`:"")
     +(none.length?`<div class="note">약으로 연결하지 못해 합치지 않았어요: ${none.map(esc).join(", ")}. 약사에게 확인하세요.</div>`:"");
+  if(!found.length&&!same.length&&!maybe.length){  // 합칠 약이 없으면(진단서 등) 병명만 반영하고, 다른 서류를 이어서 올릴 수 있게 입력창을 비운다
+    $("#d2res").insertAdjacentHTML("beforeend",`<div class="note"><b>서류가 더 있으면 위에서 이어서 올려 주세요.</b> 없으면 아래 안내서를 확인하세요.</div>`);
+    $("#d2f").value="";$("#d2go").textContent="글자 읽기 시작";$("#d2go").disabled=true;
+    try{$("#d2f").scrollIntoView({behavior:"smooth",block:"center"})}catch(e){}
+  }
   const commit=pick=>{  // 고른 약을 합친다. 한도를 넘으면 합치지 않는다.
     if(EXTRA.length+pick.length>MAX_EXTRA){$("#d2m").textContent=`한 번에 추가할 수 있는 약은 ${MAX_EXTRA}개까지예요. 일부만 골라 주세요.`;return false}
     pick.forEach(x=>EXTRA.push({item_seq:x.item_seq,item_name:x.item_name,src:"올린 서류",doc:u.document_id}));
@@ -628,7 +633,7 @@ async function openGuide(){try{
   window.scrollTo(0,0);
 }catch(e){alert(e.message)}}
 const aprItems=g=>(g.items||[]).filter(it=>it.anticancer||it.rare||(it.approval||[]).length);
-const APR_MSG="◆ 항암제·희귀·사전승인·중증질환 약제가 있어요. 병용이나 사용에 건강보험 승인 절차가 따로 있을 수 있어요. 승인 여부는 의사·약사에게 먼저 확인하세요.";
+const APR_MSG="◆ 항암제·희귀·사전승인·중증질환 약제가 있어요. 허가 범위 밖 사용이거나 병용이면 건강보험 승인 절차가 따로 있고 비급여(전액 본인부담)일 수 있어요. 승인·비용·동의 절차는 의사·약사에게 먼저 확인하세요.";
 function riskBanner(g){const b=(g.pairs||[]).length,d=(g.dup_groups||[]).length,a=aprItems(g).length;window.__g=g;window.__grisk={ban:b>0,dup:d>0,apr:a>0};
   return (b?`<div class="sent lvban prio">⚠ 함께 복용하는 것이 금기된 약 처방으로 보여요. 투약 전 약사와 병원에 먼저 문의를 꼭 하셔야 해요.</div>`:"")+(d?`<div class="sent lvdup prio">※ 같은 성분의 약을 중복 투약하는 것인지 먼저 문의하고 복용하세요.</div>`:"")+(a?`<div class="sent lvapr prio">${APR_MSG}</div>`:"")}
 async function openSchedule(){try{
