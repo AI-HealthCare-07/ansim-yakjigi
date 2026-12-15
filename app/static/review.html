@@ -735,12 +735,12 @@ async function openChat(){try{
   const addNF=v=>{const i=myQs.indexOf(lastNF);if(lastNF&&i>=0&&v.startsWith(lastNF.slice(1,lastNF.indexOf("」"))))myQs.splice(i,1);
     lastNF=`「${v}」은(는) 이 서비스 약 정보에 없어요. 같이 먹어도 되는지 의사·약사에게 확인해 주세요.`;if(!myQs.includes(lastNF))myQs.push(lastNF);
     try{sessionStorage.setItem(mqKey,JSON.stringify(myQs))}catch(e){}showMyQs()};
-  const mqList=()=>{const PF={BAN:"⚠ ",DUP:"※ ",APR:"◆ "};
+  const mqList=()=>{const PF={BAN:"⚠ ",DUP:"※ ",APR:"◆ ",INFO:"◆ "};  // INFO: 승인 절차 약 '한 번만 확인'(안내서와 같은 질문을 상담 질문 모음에도 넣는다)
     const pri=((window.__vq&&window.__vq.qs)||[]).filter(x=>PF[x.level]).map(x=>({k:x.level,t:PF[x.level]+x.question}));
-    const hasB=pri.some(x=>x.k==="BAN"),hasD=pri.some(x=>x.k==="DUP"),hasA=pri.some(x=>x.k==="APR");
+    const hasB=pri.some(x=>x.k==="BAN"),hasD=pri.some(x=>x.k==="DUP"),hasA=pri.some(x=>x.k==="APR"||x.k==="INFO");
     const rest=myQs.filter(q=>!(hasB&&q.startsWith("⚠ ")&&q.includes("금기 조합"))&&!(hasD&&q.startsWith("※ "))&&!(hasA&&q.startsWith("◆ ")));
     const emg=rest.filter(q=>q.startsWith("⚠ ")),dup=rest.filter(q=>q.startsWith("※ ")),apr=rest.filter(q=>q.startsWith("◆ ")),dx=rest.filter(q=>q.startsWith("◈ ")),oth=rest.filter(q=>!/^[⚠※◆◈] /.test(q));
-    return [...emg,...pri.filter(x=>x.k==="BAN").map(x=>x.t),...pri.filter(x=>x.k==="DUP").map(x=>x.t),...dup,...dx,...pri.filter(x=>x.k==="APR").map(x=>x.t),...apr,...oth]};
+    return [...emg,...pri.filter(x=>x.k==="BAN").map(x=>x.t),...pri.filter(x=>x.k==="DUP").map(x=>x.t),...dup,...dx,...pri.filter(x=>x.k==="APR"||x.k==="INFO").map(x=>x.t),...apr,...oth]};
   const mqCls=q=>q.startsWith("⚠ 「")?"sent lvem":q.startsWith("⚠ ")?"sent lvban":q.startsWith("※ ")?"sent lvdup":q.startsWith("◆ ")?"sent lvapr":q.startsWith("◈ ")?"sent lvdx":"sent";
   const showMyQs=()=>{const box=$("#myQs"),L=mqList();if(!L.length){box.innerHTML="";return}
     box.innerHTML=`<div class="card mq"><h2>📝 병원·약국에 물어볼 질문 모음 (${L.length}개)</h2><div class="note">직접 물어본 질문 중 공식 자료에서 확인하지 못했거나 답할 수 없는 것과, 방문 전 질문을 모았어요. 답은 의사·약사에게 들으세요.</div><div class="mqlist">${L.map(q=>`<div class="${mqCls(q)}" style="font-weight:${q.startsWith("⚠ ")?700:/^[※◆] /.test(q)?600:400}">${/^[⚠※◆] /.test(q)?"":"· "}${esc(q)}</div>`).join("")}</div><button class="btn sub cp">복사</button></div>`;
