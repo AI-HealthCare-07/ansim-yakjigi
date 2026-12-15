@@ -235,8 +235,6 @@ async def _build_easy(uid: int, document_id: uuid.UUID, extra_seqs: list[str], a
     from app.repositories.document_repository import has_ai_consent
     if ai and not await has_ai_consent(document_id, uid):
         ai = False
-    if not ai:
-        return {"available": False, "ai_declined": True, "items": [], "note": AI_DECLINED_NOTE}
     t0 = time.perf_counter()
     conn = connections.get("default")
     doc = await conn.execute_query_dict(
@@ -250,6 +248,8 @@ async def _build_easy(uid: int, document_id: uuid.UUID, extra_seqs: list[str], a
     rows = list(rows)
     have = {r["item_seq"] for r in rows}
     rows += [{"item_seq": q, "drug_name": None, "timing_text": None} for q in await _extra_seqs(conn, extra_seqs, have)]
+    if not ai:  # AI 미동의: 미리 만든(검증된) 설명이나 식약처 e약은요 원문을 그대로 보여 준다(12/16 E)
+        return await _easy_without_ai(conn, rows)
     try:
         u = await conn.execute_query_dict("SELECT gender FROM users WHERE user_id = $1", [uid])
         male = bool(u) and str(u[0]["gender"] or "").upper() in ("M", "MALE")
@@ -291,6 +291,61 @@ async def _build_easy(uid: int, document_id: uuid.UUID, extra_seqs: list[str], a
     items = [{"item_seq": d["item_seq"], "item_name": d["name"], **res[d["n"]]} for d in drugs if d["n"] in res]
     return {"available": True, "ai_generated": True, "items": items,
             "note": "공식 자료(식약처 허가 문서)를 근거로 AI가 쉬운 말로 옮겼어요. 원문은 아래 ② 의약품 허가 정보에서 확인하세요. 정확한 복용은 처방과 약사 안내를 따르세요."}
+
+
+_TAG = re.compile(r"<[^>]+>")
+SQL_EASY_NOAI = """
+SELECT m.item_seq::text AS item_seq, m.item_name, m.efcy_qesitm AS e, m.use_method_qesitm AS u,
+       concat_ws(' ', m.atpn_warn_qesitm, m.atpn_qesitm) AS c
+  FROM medicines m WHERE m.item_seq = $1::item_seq_t
+"""
+SQL_EASY_PRE = """
+SELECT efficacy AS e, usage AS u, caution AS c, generator FROM medicine_easy_texts
+ WHERE item_seq = $1::item_seq_t AND validated
+"""
+
+
+def _first(text: str | None, n: int = 2, limit: int = 300) -> str:
+    """원문 앞 문장 n개를 그대로 가져온다(고쳐 쓰지 않는다). 너무 길면 자른다."""
+    t = re.sub(r"\s+", " ", _TAG.sub(" ", text or "")).strip()
+    sents = re.findall(r"[^.!?。]+[.!?。]?", t)
+    out = " ".join(x.strip() for x in sents[:n]).strip()
+    return _clip(out, limit) if out else ""
+
+
+async def _easy_without_ai(conn, rows: list[dict]) -> dict:
+    """AI를 부르지 않는 쉬운 설명. 순서: ① medicine_easy_texts(검증 통과분) ② 식약처 e약은요 원문 앞부분.
+    둘 다 없는 약(대부분 전문의약품)은 넣지 않고 ② 허가 정보 원문으로 안내한다."""
+    items, missing, seen, pre_used = [], 0, set(), False
+    for r in rows:
+        q = r["item_seq"]
+        if q in seen:
+            continue
+        seen.add(q)
+        try:
+            pre = await conn.execute_query_dict(SQL_EASY_PRE, [q])
+        except Exception:  # noqa: BLE001  패치 전(표 없음)에도 동작
+            pre = []
+        med = await conn.execute_query_dict(SQL_EASY_NOAI, [q])
+        if not med:
+            continue
+        m = med[0]
+        if pre:
+            p, pre_used = pre[0], True
+            items.append({"item_seq": q, "item_name": m["item_name"], "use": p["e"] or "", "how": p["u"] or "",
+                          "caution": p["c"] or "", "source": p["generator"]})
+        elif m["e"] or m["u"]:
+            items.append({"item_seq": q, "item_name": m["item_name"], "use": _first(m["e"]), "how": _first(m["u"]),
+                          "caution": _first(m["c"], 3, 400), "source": "MFDS_EASY"})
+        else:
+            missing += 1
+    note = ("AI 없이 식약처 'e약은요'(일반인용 의약품 설명) 원문 일부를 그대로 보여 드려요."
+            + (" 일부 약은 공개 자료로 미리 만들어 검증한 설명이에요." if pre_used else "")
+            + (f" 쉬운 설명 자료가 없는 약 {missing}개(주로 전문의약품)는 아래 ② 의약품 허가 정보 원문을 확인해 주세요." if missing else "")
+            + " 정확한 복용은 처방과 약사 안내를 따르세요.")
+    if not items:
+        return {"available": False, "ai_declined": True, "ai_generated": False, "items": [], "note": AI_DECLINED_NOTE}
+    return {"available": True, "ai_declined": True, "ai_generated": False, "items": items, "note": note}
 
 
 @guide_router.get("/{document_id}/schedule")

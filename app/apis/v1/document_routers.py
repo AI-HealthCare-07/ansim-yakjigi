@@ -59,10 +59,16 @@ async def structure_document(uid: CurrentUserId, document_id: _uuid.UUID, ai: bo
     import logging as _lg
     import time as _t
     _t0 = _t.perf_counter()
+    rule_dropped: list[str] = []
     ai = ai and await _repo.has_ai_consent(document_id, uid)  # 화면 값이 아니라 기록된 동의를 기준으로 한다
     if not ai:
         from app.services.rule_structuring import structure_rules
         doc = structure_rules(raw["lines"])
+        from app.services.matching import gate_rule_drugs
+        keep, rule_dropped = await gate_rule_drugs([d.model_dump(mode="json") for d in doc.drugs])
+        if rule_dropped:  # 의약품 목록에 없는 줄은 약 이름이 아닌 것으로 보고 뺀다(화면에 이름을 알린다)
+            doc.drugs = [d for i, d in enumerate(doc.drugs) if i in keep]
+            doc.unclear.append("의약품 목록에서 찾지 못해 뺀 줄: " + ", ".join(rule_dropped))
         usage = {"model": "RULE", "attempts": 0, "input_tokens": 0, "output_tokens": 0}
         _lg.getLogger("uvicorn.error").warning("시간: 규칙 약 정리 %.2f초 (AI 미사용)", _t.perf_counter() - _t0)
     try:
@@ -85,7 +91,7 @@ async def structure_document(uid: CurrentUserId, document_id: _uuid.UUID, ai: bo
     items = await match_document(document_id, data["drugs"])
     _lg.getLogger("uvicorn.error").warning("시간: 약 찾기 %.1f초", _t.perf_counter() - _t1)
     return {"document_id": str(document_id), "status": "MATCHED", "structured": data, "items": items, "usage": usage,
-            "structured_by": "AI" if ai else "RULE",
+            "structured_by": "AI" if ai else "RULE", "rule_dropped": rule_dropped,
             "timing": {"ai_sec": round(_t1 - _t0, 2), "match_sec": round(_t.perf_counter() - _t1, 2)}}
 
 
