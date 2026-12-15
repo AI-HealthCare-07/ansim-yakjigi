@@ -105,10 +105,13 @@ def test_항암제_구분과_안내():
     it = {"item_id": 1, "drug_name": "자이티가", "item_seq": "1", "item_name": "자이티가정", "entp_name": "x", "ee": None, "ud": None,
           "storage": None, "change_date": None, "dur_items": [], "status": None, "warnings": [], "anticancer": True}
     g = assemble_guide([it], [], [], None)
-    assert "병용해도 된다는 뜻이 아니니" in g["anticancer_note"]
-    assert "인정되는 병용요법" in g["ask_professional"][0]["question"]
+    # 병명 정보가 없으면 '병명 확인 못함' 단계로 승인·동의 확인을 안내한다(급여·비용 문구는 없다)
+    assert g["approval_notes"][0]["category"] == "CONFIRM_NODX" and g["approval_banner"]
+    assert "승인과 설명·동의" in g["ask_professional"][0]["question"]
+    assert "본인부담" not in str(g["approval_notes"]) + str(g["ask_professional"])
     it["anticancer"] = False
-    assert assemble_guide([it], [], [], None)["anticancer_note"] is None
+    g2 = assemble_guide([it], [], [], None)
+    assert g2["approval_notes"] == [] and g2["approval_banner"] is None
 
 
 def test_희귀의약품_안내와_ATC_항암제():
@@ -117,7 +120,7 @@ def test_희귀의약품_안내와_ATC_항암제():
     it = {"item_id": 1, "drug_name": "x", "item_seq": "1", "item_name": "희귀약정", "entp_name": "x", "ee": None, "ud": None,
           "storage": None, "change_date": None, "dur_items": [], "status": None, "warnings": [], "rare": True}
     g = assemble_guide([it], [], [], None)
-    assert "희귀의약품으로 지정된 약" in g["rare_note"] and "희귀의약품이라고 들었어요" in g["ask_professional"][0]["question"]
+    assert g["approval_notes"][0]["drugs"] == ["희귀약정"] and "허가 범위" in g["ask_professional"][0]["question"]
 
 
 def test_승인_확인_분류_안내():

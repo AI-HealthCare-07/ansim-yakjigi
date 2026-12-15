@@ -52,3 +52,12 @@ def test_efficacy_ignores_juwiyeom():
     ee = "연조직 류마티스의 국소형(건초염, 어깨손증후군, 점액낭염, 관절주위염 등)"
     assert efficacy_sentences(ee, ["위염"]) == []
     assert efficacy_sentences("급성 위염의 염증 완화", ["위염"]) != []
+
+
+def test_악성신생물_공식명은_암_표현으로도_찾는다():
+    """처방전에 코드(C34)만 있으면 공식 병명이 '기관지 및 폐의 악성 신생물'이라 효능 문구의 '폐암'을 못 찾던 문제."""
+    from app.services.dx_match import core_terms, efficacy_sentences
+    terms = core_terms({"name": None, "kcd_name": "기관지 및 폐의 악성 신생물"})
+    assert "폐암" in terms
+    assert efficacy_sentences("EGFR 변이된 비소세포폐암 환자의 1차 치료", terms)
+    assert "우울증" in core_terms({"name": "우울에피소드", "kcd_name": "우울에피소드"})

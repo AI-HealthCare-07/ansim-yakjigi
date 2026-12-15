@@ -107,7 +107,18 @@ async def save_upload(
 
     f = prepare_file(raw)
     # 진료기록/진단서도 사진으로 올릴 수 있다: PDF면 표 파싱, 사진이면 OCR 경로
-    track = "A_PDF_PARSE" if (doc_type == "MEDICAL_RECORD_PDF" and f.mime_type == "application/pdf") else "B_OCR"
+    # 글자가 든 PDF만 표 읽기. 스캔한 그림 PDF는 사진과 같이 글자 읽기(OCR)로 보낸다
+    track = "B_OCR"
+    if doc_type == "MEDICAL_RECORD_PDF" and f.mime_type == "application/pdf":
+        from starlette.concurrency import run_in_threadpool
+        from app.services.ocr import pdf_has_text_layer
+        from app.services.pdf_table import extract_records
+        try:  # 심평원 표 형식으로 읽히는 PDF만 표 읽기. 그 밖의 PDF(진단서 등 글자 PDF 포함)는 글자 읽기로 보낸다
+            if pdf_has_text_layer(f.data):
+                await run_in_threadpool(extract_records, f.data)
+                track = "A_PDF_PARSE"
+        except Exception:
+            track = "B_OCR"
 
     document_id = uuid.uuid4()
     user_dir = UPLOAD_ROOT / str(user_id)
@@ -133,7 +144,7 @@ async def save_upload(
 
     result = {**row, "doc_type": doc_type, "source_track": track,
               "mime_type": f.mime_type, "page_count": f.page_count}
-    if f.mime_type.startswith("image/"):  # PDF는 품질 판정에서 제외(DOC-006)
+    if track == "B_OCR":  # 사진과 스캔 PDF는 글자 읽기와 품질 판정(DOC-006)
         result.update(await assess_image_quality(document_id, path))
     return result
 
@@ -150,13 +161,13 @@ async def assess_image_quality(document_id: uuid.UUID, path: Path) -> dict:
 
     from starlette.concurrency import run_in_threadpool
 
-    from app.services.ocr import judge_quality, run_ocr
+    from app.services.ocr import judge_quality, run_ocr_file
 
     import logging
     import time
     t0 = time.perf_counter()
     try:
-        res = await run_in_threadpool(run_ocr, str(path))
+        res = await run_in_threadpool(run_ocr_file, str(path))
         logging.getLogger("uvicorn.error").warning("시간: 글자 읽기 %.1f초", time.perf_counter() - t0)
         v = judge_quality(res)
     except Exception:

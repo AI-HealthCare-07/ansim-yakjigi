@@ -12,7 +12,8 @@ _MOD = re.compile(r"^(?:본태성|일차성|원발성|이차성|급성|만성|�
 _SPLIT = re.compile(r"(?<=[.。])\s+|\n+|[•·ㆍ※]|\s*\d+\)\s*")
 # 병명 핵심어 → 효능·효과 문구에서 함께 찾을 말(코드로 고정한 표)
 SYNONYMS = {"당뇨병": ["당뇨"], "위궤양": ["위궤양", "궤양"], "십이지장궤양": ["십이지장궤양", "궤양"],
-            "골관절염": ["골관절염", "관절염"]}
+            "골관절염": ["골관절염", "관절염"], "우울에피소드": ["우울에피소드", "우울증", "우울"]}
+_MALIG = re.compile(r"^(.+?)의?악성신생물")
 
 
 def core_terms(dx: dict) -> list[str]:
@@ -28,7 +29,11 @@ def core_terms(dx: dict) -> list[str]:
             n = n2
         n = re.sub(r"\s+", "", n)
         if len(n) >= 2:
-            for t in SYNONYMS.get(n, [n]):
+            terms = list(SYNONYMS.get(n, [n]))
+            m = _MALIG.match(n)  # '기관지 및 폐의 악성 신생물' → 효능 문구의 '폐암'·'기관지암'
+            if m:
+                terms += [o + "암" for o in re.split(r"및|,|와|과", m.group(1)) if len(o) >= 1]
+            for t in terms:
                 if t not in out:
                     out.append(t)
     return out

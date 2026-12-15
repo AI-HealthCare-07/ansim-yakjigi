@@ -106,3 +106,22 @@ async def mark_pdf_table_parse(document_id) -> None:
     from tortoise import connections
     await connections.get("default").execute_query_dict(
         "UPDATE documents SET extraction_method = 'PDF_TABLE_PARSE' WHERE document_id = $1", [document_id])
+
+
+async def get_same_rx_meta(document_id, user_id: int):
+    """같은 처방 판단에 쓰는 서류 종류·처방일. 내 서류가 아니면 (None, False)."""
+    from tortoise import connections
+    rows = await connections.get("default").execute_query_dict(
+        "SELECT doc_type, visit_date FROM documents WHERE document_id = $1 AND user_id = $2", [document_id, user_id])
+    return (rows[0], True) if rows else (None, False)
+
+
+async def rx_seqs_among(seqs: list[str]) -> list[str]:
+    """주어진 품목기준코드 중 전문의약품인 것."""
+    from tortoise import connections
+    from app.services.same_rx import is_rx_drug
+    if not seqs:
+        return []
+    rows = await connections.get("default").execute_query_dict(
+        "SELECT item_seq::text AS item_seq, spclty_pblc AS kind FROM medicines WHERE item_seq::text = ANY($1::text[])", [seqs])
+    return [r["item_seq"] for r in rows if is_rx_drug(r["kind"])]

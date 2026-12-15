@@ -66,15 +66,23 @@ DUR_LABELS = {  # 와이어프레임 DurBadge 라벨. DB(dur_api_items.dur_type)
     "CONCOMITANT": "함께 복용 금기", "PREGNANCY": "임부 금기", "ELDERLY": "고령자 주의", "AGE": "연령 주의",
     "DOSE": "용량 주의", "PERIOD": "먹는 기간 주의", "DUPLICATE": "같은 효능 약 중복", "SPLIT": "나누거나 부수면 안 되는 약",
 }
-ANTICANCER_NOTE = ("항암제는 함께 쓰는 약의 조합(병용 요법)에 건강보험 승인·공고 절차가 따로 있어요. 어떤 병용에 승인이 필요한지 이 서비스는 확인하지 못해요. "
-                   "'함께 먹으면 안 되는 조합이 없다'는 결과가 병용해도 된다는 뜻이 아니니, 담당 의사·약사에게 승인 절차를 먼저 확인하세요.")  # 약사 확인 대상
+ANTICANCER_NOTE = ("항암제는 허가 범위를 넘어 쓰거나 함께 쓰는 약의 조합(병용 요법)에 따라 건강보험 승인·공고 절차가 따로 있을 수 있어요. "
+                   "허가 범위 밖 사용이면 심평원 승인이 필요하고 전액 본인부담일 수 있어요. 이 서비스는 승인 여부와 비용을 확인하지 못해요. "
+                   "'함께 먹으면 안 되는 조합이 없다'는 결과가 병용해도 된다는 뜻이 아니니, 담당 의사·약사에게 먼저 확인하세요.")  # 약사 확인 대상
+
+
+ANTICANCER_EXTRA_QS = [  # 약사 확인 대상
+    ("이 약이 허가 범위 안에서 쓰는 것인지 알려 주세요.", "허가 범위 밖 사용이면 심평원 승인이 필요할 수 있어요."),
+    ("건강보험 급여인지 비급여(전액 본인부담)인지, 비용이 얼마인지 알려 주세요.", "병원은 비급여 비용을 환자에게 알려야 해요."),
+    ("비급여나 허가초과라면 설명을 듣고 동의서를 쓰는 절차가 있는지 알려 주세요.", "허가초과·비급여 사용에는 환자 설명과 동의가 중요한 조건이에요."),
+]
 
 
 RARE_NOTE = ("희귀의약품으로 지정된 약이에요. 사용·건강보험 적용 기준이 일반 약과 다를 수 있고, 함께 쓰는 약에 따로 확인할 것이 있을 수 있어요. "
              "이 서비스는 그 기준을 확인하지 못하니 의사·약사에게 확인하세요.")  # 약사 확인 대상
 
 
-from app.services.approval import CATEGORY_LABEL, approval_notes  # noqa: E402
+from app.services import approval_status  # noqa: E402
 
 
 def is_anticancer(class_no, class_name, atc_code=None) -> bool:
@@ -148,7 +156,8 @@ def _fmt_date(s) -> str | None:
 
 
 def assemble_guide(items: list[dict], pairs: list[dict], skipped: list[dict] | None = None,
-                   other_meds: str | None = None, dups: list[dict] | None = None) -> dict:
+                   other_meds: str | None = None, dups: list[dict] | None = None,
+                   approval_dx: tuple[bool, dict] | None = None) -> dict:
     """items: [{item_id, drug_name, item_seq, item_name, entp_name, ee, ud, storage, change_date,
                 warnings:[{warning_type, article_title, sentence, is_emergency, life_flags}],
                 dur_items:[{dur_type, prohbt_content, remark, notification_date}], status:{...}|None}]
@@ -240,8 +249,8 @@ def assemble_guide(items: list[dict], pairs: list[dict], skipped: list[dict] | N
         if d.get("kind") == "SAMEDRUG":  # 같은 약이 서로 다른 서류(또는 직접 추가)에 또 올라 있음 = 중복 처방 확인(하나로 합치지 않는다)
             n1 = PAREN_RE_G.sub("", name_of.get(d["seqs"][0], "")).strip()
             if n1:
-                out_dups.append({"drugs": [n1], "text": "같은 약이 서로 다른 서류(또는 직접 추가)에 또 올라 있어요. 중복 처방일 수 있어요.", "source": "올려 주신 서류"})
-                ask.append({"question": f"{n1}{_josa(n1, '이', '가')} 서로 다른 처방에 함께 올라 있어요. 같은 약이 중복 처방된 것인지 알려 주세요.",
+                out_dups.append({"drugs": [n1], "text": "같은 약이 서로 다른 서류(또는 직접 추가)에 또 올라 있어요. 같은 처방의 서류인지 확인하지 못해서 중복 처방일 수 있다고 표시했어요.", "source": "올려 주신 서류"})
+                ask.append({"question": f"{n1}{_josa(n1, '이', '가')} 서로 다른 처방에 함께 올라 있어요. 같은 약이 중복 처방된 것은 아닌지 의사·약사에게 확인해 주세요.",
                             "reason": "올려 주신 서류에서 같은 약이 두 번 확인됐어요.", "level": "DUP"})
             continue
         nm = [PAREN_RE_G.sub("", name_of[q]).strip() for q in d["seqs"] if q in name_of]
@@ -256,17 +265,10 @@ def assemble_guide(items: list[dict], pairs: list[dict], skipped: list[dict] | N
     for sk in skipped or []:
         ask.append({"question": f"{sk['drug_name']}은 어떤 약인가요?", "reason": sk["reason"] + "."
                     if not sk["reason"].endswith(("요", ".")) else sk["reason"]})
-    anti = [it["item_name"] for it in out_items if it.get("anticancer")]
-    if anti:
-        ask.insert(0, {"question": f"{', '.join(anti)}과 함께 쓰는 약의 조합이 건강보험심사평가원 기준에서 인정되는 병용요법인지 알려 주세요.",
-                       "reason": "항암제의 병용 요법은 건강보험 승인 기준이 따로 있어서 이 서비스로는 확인할 수 없어요.", "level": "APR"})
-    rare = [it["item_name"] for it in out_items if it.get("rare")]
-    if rare:
-        ask.insert(0, {"question": f"{', '.join(rare)}은 희귀의약품이라고 들었어요. 함께 쓰는 약이나 건강보험 적용에서 따로 확인할 것이 있나요?",
-                       "reason": "희귀의약품은 사용·보험 적용 기준이 따로 있을 수 있어서 이 서비스로는 확인할 수 없어요.", "level": "APR"})
-    for n in approval_notes(out_items):
-        ask.insert(0, {"question": f"{', '.join(n['drugs'])}: {CATEGORY_LABEL[n['category']]} 관련 승인·적용 기준을 확인해 주세요.",
-                       "reason": "건강보험 승인·적용 기준이 따로 있을 수 있어서 이 서비스로는 확인할 수 없어요.", "level": "APR"})
+    has_dx, cover = approval_dx if approval_dx else (False, {})  # 병명 정보가 없으면 '병명 확인 못함' 단계로 안내
+    apr = approval_status.build(out_items, has_dx, cover)
+    for k, a_ in enumerate(apr["ask"]):
+        ask.insert(k, a_)
     ask.append({"question": "처방받은 이유와 먹는 기간을 알려 주세요.",
                 "reason": "처방 이유·끊기·양 조절은 의사·약사가 판단할 내용이에요."})
     if other_meds != "no":
@@ -275,7 +277,7 @@ def assemble_guide(items: list[dict], pairs: list[dict], skipped: list[dict] | N
                               + "처방에 없는 약은 여기서 알 수 없고, 영양제는 식약처 자료에 없어 살펴볼 수 없어요."})
     ask.sort(key=lambda a: {"BAN": 0, "DUP": 1, "APR": 2}.get(a.get("level"), 3))  # 금기 → 중복 → 승인 확인 → 나머지
     return {
-        "approval_notes": approval_notes(out_items), "anticancer_note": ANTICANCER_NOTE if anti else None, "rare_note": RARE_NOTE if rare else None,
+        "approval_notes": apr["notes"], "approval_banner": apr["banner"], "approval_alert_names": apr["alert_names"], "anticancer_note": None, "rare_note": None,
         "ai_generated": False, "generated_by": "RULE",
         "emergency_notice": EMERGENCY_NOTICE, "disclaimer": DISCLAIMER, "service_scope": SERVICE_SCOPE,
         "off_label_note": OFF_LABEL_NOTE, "check_scope_notes": CHECK_SCOPE_NOTES,

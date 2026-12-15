@@ -1,4 +1,4 @@
-from fastapi import APIRouter, File, Form, Request, UploadFile
+from fastapi import APIRouter, File, Form, Query, Request, UploadFile
 from fastapi.responses import JSONResponse
 
 from app.dependencies.security import CurrentUserId
@@ -241,3 +241,18 @@ async def member_info(uid: CurrentUserId):
     local, _, dom = em.partition("@")
     masked = (local[:2] + "***@" + dom) if dom else None  # 같은 이름의 다른 계정과 구분하도록 이메일 앞부분만 보여 준다
     return {"name": r["name"], "gender": g or None, "gender_label": label, "birth_year": r["birth_year"], "email_masked": masked}
+
+
+@document_router.get("/{document_id}/same-rx/{other_id}")
+async def same_rx_check(uid: CurrentUserId, document_id: _uuid.UUID, other_id: _uuid.UUID,
+                        seqs: str = Query("", max_length=400)):
+    """두 서류가 같은 처방의 서류인지(SAME/DIFFERENT/UNKNOWN)와, 넘긴 약 중 전문의약품(rx_seqs).
+    같은 처방의 서류에서 전문의약품이 겹치는 것은 중복 처방이 아니다. 처방일만 비교하고 서류 내용은 돌려주지 않는다."""
+    import re
+    from app.services.same_rx import same_prescription
+    a, ok_a = await _repo.get_same_rx_meta(document_id, uid)
+    b, ok_b = await _repo.get_same_rx_meta(other_id, uid)
+    if not (ok_a and ok_b):
+        return JSONResponse(status_code=404, content={"error_code": "NOT_FOUND", "message": "문서를 찾을 수 없어요."})
+    want = [q for q in seqs.split(",")[:20] if re.fullmatch(r"\d{6,12}", q)]
+    return {"verdict": same_prescription(a, b), "rx_seqs": await _repo.rx_seqs_among(want)}

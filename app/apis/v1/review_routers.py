@@ -176,7 +176,7 @@ async def patch_item(uid: CurrentUserId, document_id: uuid.UUID, item_id: int, b
 async def reread_item(uid: CurrentUserId, document_id: uuid.UUID, item_id: int):
     """[잘 모르겠어요] 전에 같은 사진을 한 번 더 읽어 본다. 자동 확인 규칙으로 찾으면 AUTO로 확정한다(2026-11-30 결정)."""
     import asyncio
-    from app.services.ocr import get_engine
+    from app.services.ocr import get_engine, iter_ocr_inputs
 
     conn = connections.get("default")
     doc = await _get_doc(conn, document_id, uid)
@@ -204,8 +204,9 @@ async def reread_item(uid: CurrentUserId, document_id: uuid.UUID, item_id: int):
         def _read():
             out: list[str] = []
             for use_cls in (False, True):
-                r = get_engine(use_cls)(str(path))
-                out += list(r.txts or [])
+                for img in iter_ocr_inputs(str(path)):
+                    r = get_engine(use_cls)(img)
+                    out += list(r.txts or [])
             return out
 
         lines = await asyncio.to_thread(_read)
