@@ -305,6 +305,12 @@ SELECT efficacy AS e, usage AS u, caution AS c, generator FROM medicine_easy_tex
 """
 
 
+NOAI_LEAD_NONE = ("AI 사용(국외 이전)에 동의하지 않으셔서 AI가 약마다 쉬운 말로 풀어 쓰는 '쉬운 약 설명'은 받으실 수 없어요. "
+                  "쉬운 약 설명을 받으려면 서류를 올릴 때 [선택] AI 동의에 체크해 주세요.")
+NOAI_LEAD_SOME = ("AI 사용(국외 이전)에 동의하지 않으셔서 AI가 쓴 쉬운 설명 대신 식약처 공식 설명(e약은요) 원문을 보여 드려요. "
+                  "AI 설명을 받으려면 서류를 올릴 때 [선택] AI 동의에 체크해 주세요.")
+
+
 def _first(text: str | None, n: int = 2, limit: int = 300) -> str:
     """원문 앞 문장 n개를 그대로 가져온다(고쳐 쓰지 않는다). 너무 길면 자른다."""
     t = re.sub(r"\s+", " ", _TAG.sub(" ", text or "")).strip()
@@ -346,8 +352,8 @@ async def _easy_without_ai(conn, rows: list[dict]) -> dict:
     if not items:
         note = (f"올린 약 {missing}개는 식약처 쉬운 설명(e약은요)이 없는 약(주로 전문의약품)이에요. 아래 ② 의약품 허가 정보의 원문을 확인하고, 궁금한 점은 약사에게 물어보세요."
                 if missing else AI_DECLINED_NOTE)
-        return {"available": False, "ai_declined": True, "ai_generated": False, "items": [], "note": note}
-    return {"available": True, "ai_declined": True, "ai_generated": False, "items": items, "note": note}
+        return {"available": False, "ai_declined": True, "ai_generated": False, "items": [], "lead": NOAI_LEAD_NONE, "note": note}
+    return {"available": True, "ai_declined": True, "ai_generated": False, "items": items, "lead": NOAI_LEAD_SOME, "note": note}
 
 
 @guide_router.get("/{document_id}/schedule")
