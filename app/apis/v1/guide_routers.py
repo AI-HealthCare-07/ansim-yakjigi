@@ -32,7 +32,7 @@ SELECT item_id, line_no, drug_name, matched_item_seq::text AS item_seq, ai_exclu
   FROM document_items WHERE document_id = $1 ORDER BY line_no
 """
 SQL_MED = """
-SELECT m.item_name, m.entp_name, m.class_no, m.class_name, d.ee_doc_data AS ee, d.ud_doc_data AS ud, d.storage_method AS storage, d.change_date
+SELECT m.item_name, m.entp_name, m.class_no, m.class_name, d.ee_doc_data AS ee, m.efcy_qesitm AS e_efcy, d.ud_doc_data AS ud, d.storage_method AS storage, d.change_date
   FROM medicines m LEFT JOIN medicine_permit_detail d ON d.item_seq = m.item_seq::text
  WHERE m.item_seq = $1::item_seq_t
 """
@@ -64,6 +64,7 @@ PAREN = re.compile(r"\(.*?\)")
 class GuideBody(BaseModel):
     other_meds: str | None = None
     extra_item_seqs: list[str] = []   # 사용자가 직접 추가한 다른 약(저장하지 않고 이번 안내서에만 쓴다)
+    diagnoses: list[dict] = []        # 추가로 올린 진단서의 병명(저장하지 않고 허가 효능 대조에만 쓴다)
 
 
 async def _load_item(conn, item_seq: str, drug_name: str | None, item_id=None, added: bool = False):
@@ -86,7 +87,7 @@ async def _load_item(conn, item_seq: str, drug_name: str | None, item_id=None, a
         flags = {}
     return {
         "item_id": item_id, "drug_name": drug_name or m["item_name"], "item_seq": item_seq,
-        "item_name": m["item_name"], "entp_name": m["entp_name"], "ee": m["ee"], "ud": m["ud"],
+        "item_name": m["item_name"], "entp_name": m["entp_name"], "ee": m["ee"], "e_efcy": m.get("e_efcy"), "ud": m["ud"],
         "storage": m["storage"], "change_date": m["change_date"],
         "warnings": warnings, "dur_items": dur_items,
         "status": await medicine_status(conn, item_seq), "added": added,
@@ -105,10 +106,33 @@ async def _extra_seqs(conn, seqs: list[str], have: set[str]) -> list[str]:
     return out
 
 
-async def _build_guide(uid: int, document_id: uuid.UUID, other_meds: str | None, extra_seqs: list[str]):
+def _dx_list(v) -> list[dict]:
+    """documents.diagnoses(JSON 글자 또는 목록)를 병명 목록으로."""
+    if isinstance(v, str):
+        try:
+            v = json.loads(v)
+        except ValueError:
+            return []
+    return [d for d in (v or []) if isinstance(d, dict)][:30]
+
+
+def dx_cover(items: list[dict], dxs: list[dict]) -> dict[str, bool]:
+    """승인 절차 약마다, 서류 병명 중 하나라도 허가 효능·효과 글에 적혀 있으면 True(글자 찾기, 적합 판단 아님)."""
+    from app.services.approval_status import is_flagged
+    from app.services.dx_match import core_terms, efficacy_sentences
+    out: dict[str, bool] = {}
+    for it in items:
+        if not is_flagged(it) or not it.get("item_seq"):
+            continue
+        text = "\n".join(permit_paragraphs(it.get("ee"), True) or [(it.get("e_efcy") or "").strip()])
+        out[it["item_seq"]] = any(efficacy_sentences(text, core_terms(d)) for d in dxs)
+    return out
+
+
+async def _build_guide(uid: int, document_id: uuid.UUID, other_meds: str | None, extra_seqs: list[str], extra_dx: list[dict] | None = None):
     conn = connections.get("default")
     doc = await conn.execute_query_dict(
-        "SELECT status FROM documents WHERE document_id = $1 AND user_id = $2 AND owner_check IN ('CONFIRMED_AUTO','CONFIRMED_SELF')", [document_id, uid])
+        "SELECT status, diagnoses FROM documents WHERE document_id = $1 AND user_id = $2 AND owner_check IN ('CONFIRMED_AUTO','CONFIRMED_SELF')", [document_id, uid])
     if not doc:
         return JSONResponse(status_code=404, content={"error_code": "NOT_FOUND", "message": "문서를 찾을 수 없어요."})
     rows = await conn.execute_query_dict(SQL_ITEMS, [document_id])
@@ -146,7 +170,8 @@ async def _build_guide(uid: int, document_id: uuid.UUID, other_meds: str | None,
     seqs = [i["item_seq"] for i in items]
     if len(seqs) >= 2:
         pairs = await conn.execute_query_dict(SQL_PAIRS, [seqs])
-    out = {"document_id": str(document_id), **assemble_guide(items, pairs, skipped, other_meds if other_meds in ("yes", "no", "later") else None, (await load_dups(conn, seqs)) + [{"kind": "SAMEDRUG", "seqs": [q], "label": None} for q in same_rx])}
+    dxs = _dx_list(doc[0].get("diagnoses")) + [d for d in (extra_dx or [])[:20] if isinstance(d, dict)]
+    out = {"document_id": str(document_id), **assemble_guide(items, pairs, skipped, other_meds if other_meds in ("yes", "no", "later") else None, (await load_dups(conn, seqs)) + [{"kind": "SAMEDRUG", "seqs": [q], "label": None} for q in same_rx], approval_dx=(bool(dxs), dx_cover(items, dxs)))}
     # 회원 성별이 남성(M)으로 등록돼 있으면 임부 금기 항목은 지우지 않고 회색(muted)으로 표시한다. 성별이 비어 있거나 여성이면 그대로 둔다.
     try:
         u = await conn.execute_query_dict("SELECT gender FROM users WHERE user_id = $1", [uid])
@@ -175,7 +200,7 @@ async def get_guide(uid: CurrentUserId, document_id: uuid.UUID, other_meds: str 
 @guide_router.post("/{document_id}/guide")
 async def post_guide(uid: CurrentUserId, document_id: uuid.UUID, body: GuideBody):
     """다른 약을 직접 추가한 경우: 추가한 약(번호만)을 저장하지 않고 이번 안내서에만 넣어 조립한다."""
-    return await _build_guide(uid, document_id, body.other_meds, body.extra_item_seqs)
+    return await _build_guide(uid, document_id, body.other_meds, body.extra_item_seqs, body.diagnoses)
 
 
 EASY_TYPES = ("ADVERSE", "CAUTION", "CONTRAINDICATION", "DAILY_LIFE")
