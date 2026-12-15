@@ -213,8 +213,11 @@ def _clip(text: str, limit: int) -> str:
 
 
 @guide_router.get("/{document_id}/guide/easy")
-async def get_guide_easy(uid: CurrentUserId, document_id: uuid.UUID):
-    return await _build_easy(uid, document_id, [])
+async def get_guide_easy(uid: CurrentUserId, document_id: uuid.UUID, ai: bool = True):
+    return await _build_easy(uid, document_id, [], ai)
+
+
+AI_DECLINED_NOTE = "AI 사용에 동의하지 않으셔서 쉬운 설명은 만들지 않았어요. 아래 ② 의약품 허가 정보의 원문을 확인해 주세요."
 
 
 class EasyBody(BaseModel):
@@ -222,12 +225,18 @@ class EasyBody(BaseModel):
 
 
 @guide_router.post("/{document_id}/guide/easy")
-async def post_guide_easy(uid: CurrentUserId, document_id: uuid.UUID, body: EasyBody):
-    return await _build_easy(uid, document_id, body.extra_item_seqs)
+async def post_guide_easy(uid: CurrentUserId, document_id: uuid.UUID, body: EasyBody, ai: bool = True):
+    return await _build_easy(uid, document_id, body.extra_item_seqs, ai)
 
 
-async def _build_easy(uid: int, document_id: uuid.UUID, extra_seqs: list[str]):
-    """안내서 '쉬운 약 설명'(AI 작성): 허가 원문을 약마다 쓰임·먹는 법·주의 3줄로 쉽게 옮긴다. 실패하면 available=false."""
+async def _build_easy(uid: int, document_id: uuid.UUID, extra_seqs: list[str], ai: bool = True):
+    """안내서 '쉬운 약 설명'(AI 작성): 허가 원문을 약마다 쓰임·먹는 법·주의 3줄로 쉽게 옮긴다. 실패하면 available=false.
+    ai=False: 이용자가 AI 사용에 동의하지 않았으면 AI를 부르지 않는다. 기록된 동의(consent_logs)가 없어도 부르지 않는다."""
+    from app.repositories.document_repository import has_ai_consent
+    if ai and not await has_ai_consent(document_id, uid):
+        ai = False
+    if not ai:
+        return {"available": False, "ai_declined": True, "items": [], "note": AI_DECLINED_NOTE}
     t0 = time.perf_counter()
     conn = connections.get("default")
     doc = await conn.execute_query_dict(

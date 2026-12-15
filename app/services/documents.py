@@ -98,6 +98,7 @@ def prepare_file(raw: bytes) -> PreparedFile:
 async def save_upload(
     *, user_id: int, doc_type: str, filename: str | None, raw: bytes,
     consent_document_processing: bool, consent_health_sensitive: bool, user_agent: str | None,
+    consent_ai: bool = False,
 ) -> dict:
     if doc_type not in DOC_TYPES:
         raise UploadError(400, "INVALID_DOC_TYPE", "문서 종류를 다시 골라 주세요.")
@@ -134,7 +135,7 @@ async def save_upload(
             original_filename=os.path.basename(filename or "upload")[:200], mime_type=f.mime_type,
             file_size_bytes=len(f.data), page_count=f.page_count, file_sha256=f.sha256,
             storage_path=str(path), purge_after=datetime.now(timezone.utc) + RETENTION,
-            user_agent=(user_agent or "")[:300] or None,
+            user_agent=(user_agent or "")[:300] or None, consent_ai=consent_ai,
         )
     except Exception as e:
         path.unlink(missing_ok=True)
