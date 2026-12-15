@@ -33,3 +33,20 @@ def test_약을_못_찾으면_직접_입력을_안내한다():
 def test_빠진_칸은_확인_필요로_남긴다():
     d = structure_rules(["타이레놀정500밀리그램", "1정"])
     assert d.drugs[0].times_per_day is None and "횟수" in d.unclear[0]
+
+
+def test_med_bag_sentences_are_not_drug_names():
+    lines = ["페니라민정2mg", "콧물·재채기를 줄이는 약1정,하루2회,아침·저녁 식후30분",
+             "주의:이 약은 졸음을일으킬 수있으므로 기계조작을하지 마십시오",
+             "[에페리손정 50mg] 졸음,무력감이 나타날 수 있으므로 운전을 피하십시오.",
+             "타이레놀정500mg", "열·통증을 줄이는 약|2정,하루 3회, 필요할 때4~6시간 간격",
+             "약은 정해진 시간에 드시고,이상반응이 있으면 약사와 상의하세요"]
+    doc = structure_rules(lines)
+    assert [d.name for d in doc.drugs] == ["페니라민정2mg", "타이레놀정500mg"]
+    assert (doc.drugs[0].dose_per_time, doc.drugs[0].times_per_day) == (1.0, 2)
+    assert (doc.drugs[1].dose_per_time, doc.drugs[1].times_per_day, doc.drugs[1].timing) == (2.0, 3, "필요할 때")
+
+
+def test_kcd_code_alone_under_label():
+    doc = structure_rules(["진단서", "병명", "본태성(일차성)고혈압", "상병코드", "110"])
+    assert [(d.kcd_code, d.name) for d in doc.diagnoses] == [("I10", "본태성(일차성)고혈압")]

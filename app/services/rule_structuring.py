@@ -20,9 +20,13 @@ DOSE_RE = re.compile(rf"^\s*(\d+(?:\.\d+)?|1/2|½)\s*({UNIT})?\s*$")
 TIMES_RE = re.compile(r"(?:1일|하루|일)\s*(\d)\s*회|^\s*(\d)\s*회\s*$")
 DAYS_RE = re.compile(r"(\d{1,3})\s*일(?:분)?(?!\s*\d*\s*회)")
 INLINE_RE = re.compile(rf"(\d+(?:\.\d+)?|1/2|½)\s*({UNIT})\s*(?:,|\s)*(?:1일|하루)\s*(\d)\s*회\s*(?:,|\s)*(\d{{1,3}})\s*일")
+# 약봉투의 효능·주의 문장은 약 이름이 아니다(12/16 데모 사진: "기침을 줄이는 약", "[에페리손정 50mg] 졸음…", "약은 정해진 시간에…")
+SENTENCE_RE = re.compile(r"^\s*\[|^\s*주의|세요|십시오|니다|습니다|(?:는|은|을|를|ㄴ)\s*약(?![가-힣])|약은|이\s*약")
+# 문장 중간에 붙은 "1정,하루2회" (예: "콧물을 줄이는 약1정,하루2회")
+DOSE_TIMES_RE = re.compile(rf"(\d+(?:\.\d+)?|1/2|½)\s*({UNIT})\s*[,|·]?\s*(?:1일|하루)\s*(\d)\s*회")
 NUMS3_RE = re.compile(r"^\s*(\d+(?:\.\d+)?)\s+(\d)\s+(\d{1,3})\s*$")
 EDI_RE = re.compile(r"(?<!\d)(\d{9})(?!\d)")
-TIMING_RE = re.compile(r"((?:(?:아침|점심|저녁)[,\s·]*)*(?:식[전후]\s*\d+\s*(?:분|시간)|식[전후]|식사\s*직후|식간)|취침\s*전|공복|필요\s*시|아침|점심|저녁)")
+TIMING_RE = re.compile(r"((?:(?:아침|점심|저녁)[,\s·]*)*(?:식[전후]\s*\d+\s*(?:분|시간)|식[전후]|식사\s*직후|식간)|취침\s*전|공복|필요\s*시|필요할\s*때|아침|점심|저녁)")
 DATE_RE = re.compile(r"(20\d{2})\s*[-./년]\s*(\d{1,2})\s*[-./월]\s*(\d{1,2})")
 DATE_KEY = re.compile(r"진료일|처방일|교부일|조제일|발행일|교부\s*연월일")
 KCD_RE = re.compile(r"(?<![A-Za-z0-9])([A-Z])\s?(\d{2})(?:\.?(\d{1,3}))?(?![0-9])")
@@ -36,6 +40,8 @@ def _num(s: str) -> float:
 def _is_name(line: str) -> bool:
     t = line.strip()
     if len(t) < 3 or DOSE_RE.match(t) or TIMES_RE.search(t) and len(t) < 8:
+        return False
+    if SENTENCE_RE.search(t):
         return False
     if HEADER.search(t) and not re.search(r"\(.*[가-힣].*\)", t):
         return False
@@ -61,6 +67,9 @@ def _diagnoses(lines: list[str]) -> list[Diagnosis]:
     for i, ln in enumerate(lines):
         ln = re.sub(r"\[([1l|])(\d{2}(?:\.\d{1,3})?)\]", r"[I\2]", ln)  # OCR이 I를 1로 읽은 경우
         ln = re.sub(r"\[0(\d{2}(?:\.\d{1,3})?)\]", r"[O\1]", ln)
+        if i > 0 and re.search(r"상병\s*코드|분류\s*기호", lines[i - 1]):  # 칸 아래 줄에 코드만 있을 때: "110" -> I10
+            ln = re.sub(r"^\s*[1lI|](\d{2}(?:\.\d{1,3})?)\s*$", r"I\1", ln)
+            ln = re.sub(r"^\s*0(\d{2}(?:\.\d{1,3})?)\s*$", r"O\1", ln)
         if not (DX_KEY.search(ln) or (i > 0 and DX_KEY.search(lines[i - 1])) or ln.lstrip().startswith(("[", "("))):
             continue
         for m in KCD_RE.finditer(ln):
@@ -70,7 +79,10 @@ def _diagnoses(lines: list[str]) -> list[Diagnosis]:
             seen.add(code)
             rest = ln[m.end():].strip(" ]):·-")
             name = re.sub(r"^[\]\)\s:]+", "", rest).strip() or None
-            out.append(Diagnosis(kcd_code=code, name=name if name and re.search(r"[가-힣]", name) else None))
+            if not (name and re.search(r"[가-힣]", name)):  # 같은 줄에 병명이 없으면 "병명" 칸 아래 줄을 쓴다
+                j = next((k for k, x in enumerate(lines[:-1]) if re.fullmatch(r"\s*(?:병명|상병명|진단명)\s*", x)), None)
+                name = lines[j + 1].strip() if j is not None and re.search(r"[가-힣]", lines[j + 1]) and not DX_KEY.search(lines[j + 1]) else None
+            out.append(Diagnosis(kcd_code=code, name=name))
     return out
 
 
@@ -79,6 +91,10 @@ def _fill(item: dict, text: str) -> None:
     if m:
         item.setdefault("dose_per_time", _num(m.group(1))); item.setdefault("dose_unit", m.group(2))
         item.setdefault("times_per_day", int(m.group(3))); item.setdefault("total_days", int(m.group(4)))
+    m = DOSE_TIMES_RE.search(text)
+    if m:
+        item.setdefault("dose_per_time", _num(m.group(1))); item.setdefault("dose_unit", m.group(2))
+        item.setdefault("times_per_day", int(m.group(3)))
     m = NUMS3_RE.match(text)
     if m:
         item.setdefault("dose_per_time", float(m.group(1))); item.setdefault("times_per_day", int(m.group(2)))
