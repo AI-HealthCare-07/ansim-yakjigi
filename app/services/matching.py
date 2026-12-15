@@ -290,6 +290,29 @@ async def match_one(conn, drug: dict) -> dict:
     }
 
 
+GATE_MIN = 0.3  # AI 없이 규칙으로 읽은 줄: 의약품 목록 이름 검색 1등이 이 점수 미만이면 약 이름이 아닌 줄로 보고 뺀다(12/16 A)
+
+
+async def gate_rule_drugs(drugs: list[dict], conn=None) -> tuple[list[int], list[str]]:
+    """규칙 정리 결과에서 의약품 목록에 없는 줄(안내 문장·오독)을 걸러 낸다. (남길 줄 번호, 뺀 이름) 반환.
+    보험코드가 있거나, 자동 연결되었거나, 후보 1등 점수가 GATE_MIN 이상이면 남긴다. 뺀 이름은 화면에 알려 직접 추가할 수 있게 한다."""
+    if conn is None:
+        async with in_transaction() as c:
+            return await gate_rule_drugs(drugs, c)
+    keep, dropped = [], []
+    for i, d in enumerate(drugs):
+        if d.get("edi_code"):
+            keep.append(i)
+            continue
+        m = await match_one(conn, d)
+        top = m["candidates"][0]["score"] if m["candidates"] else 0.0
+        if m["kind"] == "AUTO" or top >= GATE_MIN:
+            keep.append(i)
+        else:
+            dropped.append(d.get("name") or "")
+    return keep, dropped
+
+
 def _dec(v):
     return None if v is None else Decimal(str(v))
 

@@ -120,3 +120,16 @@ def test_maker_prefixed_name_is_candidate_only():
     r = run(ConnP([row], [dict(ROW, item_seq="2", item_name="록소펜정60밀리그램", score=0.5)]), name="록소닌정60mg")
     assert r["confirmed_by"] is None and r["matched_item_seq"] is None
     assert r["candidates"][0]["item_seq"] == "9" and r["candidates"][0]["maker_prefix_match"] is True
+
+
+def test_gate_rule_drugs_drops_lines_not_in_medicine_list():
+    class G(Conn):
+        async def execute_query_dict(self, sql, values):
+            if sql is matching.SQL_NAME and values[0].startswith("클라리틴"):
+                return [dict(ROW, score=0.9)]
+            if sql is matching.SQL_NAME and values[0].startswith("근육"):
+                return [dict(ROW, score=0.12)]
+            return []
+    drugs = [{"name": "클라리틴정10mg"}, {"name": "근육긴장을풀어주는약"}, {"name": "이상한줄", "edi_code": "123456789"}]
+    keep, dropped = asyncio.run(matching.gate_rule_drugs(drugs, G([])))
+    assert keep == [0, 2] and dropped == ["근육긴장을풀어주는약"]
