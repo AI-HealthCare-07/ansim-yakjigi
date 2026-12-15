@@ -344,7 +344,9 @@ async def _easy_without_ai(conn, rows: list[dict]) -> dict:
             + (f" 쉬운 설명 자료가 없는 약 {missing}개(주로 전문의약품)는 아래 ② 의약품 허가 정보 원문을 확인해 주세요." if missing else "")
             + " 정확한 복용은 처방과 약사 안내를 따르세요.")
     if not items:
-        return {"available": False, "ai_declined": True, "ai_generated": False, "items": [], "note": AI_DECLINED_NOTE}
+        note = (f"올린 약 {missing}개는 식약처 쉬운 설명(e약은요)이 없는 약(주로 전문의약품)이에요. 아래 ② 의약품 허가 정보의 원문을 확인하고, 궁금한 점은 약사에게 물어보세요."
+                if missing else AI_DECLINED_NOTE)
+        return {"available": False, "ai_declined": True, "ai_generated": False, "items": [], "note": note}
     return {"available": True, "ai_declined": True, "ai_generated": False, "items": items, "note": note}
 
 

@@ -40,4 +40,6 @@ def test_validated_precomputed_text_wins():
 
 def test_nothing_available_falls_back_to_declined_note():
     r = asyncio.run(g._easy_without_ai(Conn(med=MED), [{"item_seq": "2"}]))
-    assert not r["available"] and r["note"] == g.AI_DECLINED_NOTE
+    assert not r["available"] and "e약은요)이 없는 약" in r["note"] and "1개" in r["note"]
+    r2 = asyncio.run(g._easy_without_ai(Conn(med=MED), []))
+    assert r2["note"] == g.AI_DECLINED_NOTE
