@@ -24,7 +24,7 @@ LABELS = [
      r"(?<!주민)(?<!주민\s)(?<!사업자)(?<!사업자\s)등록\s*번호"
      r"|병록\s*번호|차트\s*번호|요양기관\s*기호|면허\s*번호",
      "[등록번호]"),
-    ("DOCTOR", r"처방\s*의사|처방의(?!료)|의사\s*성명|담당의|주치의|진료의(?![가-힣])", "[의사]"),
+    ("DOCTOR", r"처[가-힣]\s*의사|처방의(?!료|약)|의사\s*성명|담당의|주치의|진료의(?![가-힣])", "[의사]"),  # '처명의사'·'처빵의사'처럼 잘못 읽어도(12/16)
     ("PHARMACIST",
      r"(?:조제|관리|개설|대표|담당|근무|복약지도)\s*약사(?:\s*성명|명)?"
      r"|약사\s*성명|약사명|조제자|(?<![가-힣])약사(?![가-힣])",
@@ -61,6 +61,8 @@ P = {
     "ORG_FOUND": re.compile(r"[가-힣A-Za-z0-9○]+(?:의료재단|의료법인|학교법인)"),
     "ORG_UNIV": re.compile(r"[가-힣A-Za-z0-9]+(?:대학교|대학)\s*(?=\[의료기관\])"),  # '가톨릭대학교 [의료기관]' -> '[의료기관]'
     "PHARMACY": re.compile(r"[가-힣A-Za-z0-9]+약국"),
+    # 12/16 조정용 200명 시험: 진단서 '의사 서도윤 (면허번호…' 꼴에서 의사 이름이 남았다
+    "DOCTOR_NAME": re.compile(r"(?<=의사)\s+(?!성명|면허|처방|선생|상담|상의|진료|확인|소견|지시|판단|약사)[가-힣]{2,4}(?![가-힣])"),
     "DOCTOR_TITLE": re.compile(r"(?<![가-힣])[가-힣]{1,4}\s?(?:원장|교수)(?:님)?(?![가-힣])"),
     "NAME": re.compile(r"(?<![가-힣])[가-힣]\*{1,2}[가-힣]?(?![가-힣])"),
 }
@@ -68,7 +70,7 @@ PH = {
     "RRN": "[주민번호]", "PHONE": "[전화]", "BIZ_NO": "[사업자번호]", "ISSUE_NO": "[교부번호]",
     "ADDRESS": "[주소]", "BARCODE": "[바코드]", "LONG_NO": "[번호]", "ENG_ORG": "[기관영문명]",
     "ORG": "[의료기관]", "ORG_DEPT": "[의료기관]", "ORG_CENTER": "[의료기관]", "ORG_FOUND": "[의료기관]", "ORG_UNIV": "",
-    "PHARMACY": "[약국]", "DOCTOR_TITLE": "[의사]", "NAME": "[이름]",
+    "PHARMACY": "[약국]", "DOCTOR_TITLE": "[의사]", "DOCTOR_NAME": " [의사]", "NAME": "[이름]",
 }
 
 
@@ -81,14 +83,40 @@ def _first_label(line: str):
     return best
 
 
-def mask_lines(lines: list[str]) -> tuple[list[str], dict]:
-    """OCR 줄 목록을 가린다. 이름표만 있고 값이 다음 줄에 있으면(표 칸 분리) 다음 줄을 통째로 가린다."""
+# 표 칸 이름만 있는 줄(값이 아님). 이름표 바로 다음 줄이 이런 칸 이름이면 값은 그다음 줄에 있다(12/16)
+FIELD_HEADER = re.compile(r"^\s*(?:질병\s*분류\s*기호|의료\s*기관|주민\s*등록\s*번호|나이\s*/?\s*성별|성별\s*/?\s*나이|성별|나이"
+                          r"|처방\s*의사|면허\s*번호|교부\s*번호|진료과|병명|부병명|진단일|교부일|조제일|연락처|등록번호)\s*$")
+
+
+PERSON_CATS = {"NAME", "DOCTOR", "PHARMACIST"}
+_NOT_NAME = re.compile(r"면허|번호|성명|의사|약사|환자|병원|의원|약국|기호|성별|나이|생년")
+
+
+def _person_tokens(text: str) -> list[str]:
+    """이름표 뒤 값에서 사람 이름으로 보이는 2~4글자 한글 낱말만 뽑는다."""
+    return [t for t in re.findall(r"(?<![가-힣])[가-힣]{2,4}(?![가-힣])", text or "") if not _NOT_NAME.search(t)][:2]
+
+
+def _name_re(name: str):
+    chars = [c for c in (name or "") if not c.isspace()]
+    return re.compile(r"\s?".join(map(re.escape, chars))) if len(chars) >= 2 else None
+
+
+def mask_lines(lines: list[str], known_names: list[str] | None = None) -> tuple[list[str], dict]:
+    """OCR 줄 목록을 가린다. 이름표만 있고 값이 다음 줄에 있으면(표 칸 분리) 다음 줄을 통째로 가린다.
+    known_names: 로그인 회원 이름처럼 이미 아는 이름. 이름표를 잘못 읽어도(예: 성명→성행) 그 이름 글자를 찾아 가린다."""
     counts: Counter = Counter()
     out: list[str] = []
     pending = None
+    seen_names: set[str] = set()  # 이름표로 찾은 사람 이름. 같은 서류의 다른 줄에 또 나오면 함께 가린다
     for line in lines:
+        if pending and FIELD_HEADER.match(line):  # 칸 이름이 이어지면 값은 더 아래에 있다
+            out.append(line)
+            continue
         if pending and _first_label(line) is None:
             cat, ph = pending
+            if cat in PERSON_CATS:
+                seen_names.update(_person_tokens(line))
             out.append(ph)
             counts[cat] += 1
             pending = None
@@ -98,6 +126,8 @@ def mask_lines(lines: list[str]) -> tuple[list[str], dict]:
         if hit:
             m, cat, ph = hit
             if SEP.sub("", line[m.end():]):
+                if cat in PERSON_CATS:
+                    seen_names.update(_person_tokens(line[m.end():]))
                 line = line[:m.end()] + " " + ph
                 counts[cat] += 1
             else:
@@ -107,6 +137,19 @@ def mask_lines(lines: list[str]) -> tuple[list[str], dict]:
             if n:
                 counts[cat] += n
         out.append(line)
+    for nm in seen_names:  # 이름표 옆에서 찾은 이름이 다른 줄(예: 서명란)에 또 있으면 가린다
+        rx = re.compile(r"(?<![가-힣])" + re.escape(nm) + r"(?![가-힣])")
+        for i, ln in enumerate(out):
+            out[i], n = rx.subn("[이름]", ln)
+            if n:
+                counts["SEEN_NAME"] += n
+    for nm in known_names or []:
+        rx = _name_re(nm)
+        if rx:
+            for i, ln in enumerate(out):
+                out[i], n = rx.subn("[이름]", ln)
+                if n:
+                    counts["KNOWN_NAME"] += n
     return mask_org_neighbors(out, dict(counts))
 
 
