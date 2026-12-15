@@ -146,7 +146,7 @@ async def save_upload(
     result = {**row, "doc_type": doc_type, "source_track": track,
               "mime_type": f.mime_type, "page_count": f.page_count}
     if track == "B_OCR":  # 사진과 스캔 PDF는 글자 읽기와 품질 판정(DOC-006)
-        result.update(await assess_image_quality(document_id, path))
+        result.update(await assess_image_quality(document_id, path, user_id))
     return result
 
 
@@ -156,7 +156,7 @@ RETAKE_MESSAGES = {
 }
 
 
-async def assess_image_quality(document_id: uuid.UUID, path: Path) -> dict:
+async def assess_image_quality(document_id: uuid.UUID, path: Path, user_id: int | None = None) -> dict:
     """DOC-006: 사진 품질 판단. OCR 원문은 가림(6번) 전이라 저장하지 않는다."""
     from decimal import Decimal
 
@@ -184,7 +184,15 @@ async def assess_image_quality(document_id: uuid.UUID, path: Path) -> dict:
         from app.core import config
         from app.services.pii_mask import identity_fp
         fp = identity_fp(res.lines, config.SECRET_KEY)  # 가리기 전 글자로 지문만 만든다(해시만 저장)
-        masked, mask_counts = mask_lines(res.lines)
+        known = []
+        if user_id is not None:  # 회원 이름은 이름표를 잘못 읽어도 가린다(12/16 조정용 200명 시험에서 이름 26건이 남음)
+            try:
+                from tortoise import connections
+                u = await connections.get("default").execute_query_dict("SELECT name FROM users WHERE user_id = $1", [user_id])
+                known = [u[0]["name"]] if u and u[0].get("name") else []
+            except Exception:  # noqa: BLE001
+                known = []
+        masked, mask_counts = mask_lines(res.lines, known_names=known)
         if find_residual_pii("\n".join(masked)):
             error_code = "PII_RESIDUAL"
         else:
