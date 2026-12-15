@@ -68,6 +68,12 @@ class MessageIn(BaseModel):
     preset_code: str | None = None
     content: str | None = None
     extra_item_seqs: list[str] = []
+    ai: bool = True  # False: 이용자가 AI 사용에 동의하지 않음. 답을 쉬운 말로 옮기지 않고 원문 그대로 둔다
+
+
+async def _ai_ok(document_id, uid: int) -> bool:
+    from app.repositories.document_repository import has_ai_consent
+    return await has_ai_consent(document_id, uid)
 
 
 def _err(code: str, msg: str, status: int = 404):
@@ -196,7 +202,7 @@ async def post_message(uid: CurrentUserId, session_id: uuid.UUID, body: MessageI
     import logging
     logging.getLogger("uvicorn.error").warning("쉬운 말 단계: preset=%s status=%s cites=%s", preset, ans["answer_status"], len(ans["citations"]))
     if ans["answer_status"] == "ANSWERED" and ans["citations"] and ans["headline"] \
-            and preset in AI_EASY_CODES:  # 버튼 질문만 쉬운 말로 옮긴다. 직접 입력한 질문은 원문 그대로 보여 준다(문장이 어색해지는 것을 막는다)
+            and preset in AI_EASY_CODES and body.ai and await _ai_ok(ses[0]["document_id"], uid):  # 버튼 질문만 쉬운 말로 옮긴다. 직접 입력한 질문은 원문 그대로 보여 준다(문장이 어색해지는 것을 막는다)
         # 졸음·증상·임신 답: 원문 문장을 쉬운 말 한 줄씩으로 옮긴다(검사에 걸리면 규칙 안내 그대로)
         by: dict[str, list[str]] = {}
         for c in ans["citations"]:

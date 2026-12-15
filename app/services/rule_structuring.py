@@ -1,0 +1,146 @@
+"""DOC-003 대안: 가린 OCR 글자를 AI 없이 규칙으로 처방 항목에 옮긴다(2026-12-15 시제품).
+
+목적: 이용자 서류 글자를 외부 AI로 보내지 않고 서버 안에서 처리한다.
+- 결과 형식은 AI 경로(structuring.StructuredDoc)와 같다. 약 이름은 이후 matching 단계가 약 DB와 대조한다.
+- 문서에 적힌 것만 옮긴다. 못 읽은 칸은 비우고 unclear에 남겨, 확인·수정 화면에서 이용자가 고치게 한다.
+- 표가 줄 단위로 흩어진 경우(약 이름 다음 줄에 1회량·횟수·일수)와 한 줄에 모두 있는 경우를 함께 처리한다.
+"""
+from __future__ import annotations
+
+import re
+from datetime import date
+
+from app.services.structuring import Diagnosis, DrugItem, StructuredDoc
+
+FORM = r"(?:정|캡슐|캅셀|시럽|현탁액|액|산|과립|주|연고|크림|겔|패치|패취|좌제|점안액|흡입제|트로키|필름|서방정)"
+UNIT = r"(?:정|캡슐|포|mL|ml|ML|cc|T|C|g|방울|매|개|스푼|앰플)"
+NAME_RE = re.compile(rf"[가-힣A-Za-z][가-힣A-Za-z0-9.\-/·\s]*?{FORM}(?:[\s\d.,/]*(?:mg|밀리그램|밀리그람|mcg|마이크로그램|g|그램|ml|mL|%|IU))*")
+HEADER = re.compile(r"처방|명칭|약이름|약 이름|1회량|투약량|횟수|일수|복용법|용법|주의|가상|성명|생년|환자|진료|교부|조제|의료기관|약국|전화|TEL|FAX|면허|서명|본인부담|급여|합계|금액|영수")
+DOSE_RE = re.compile(rf"^\s*(\d+(?:\.\d+)?|1/2|½)\s*({UNIT})?\s*$")
+TIMES_RE = re.compile(r"(?:1일|하루|일)\s*(\d)\s*회|^\s*(\d)\s*회\s*$")
+DAYS_RE = re.compile(r"(\d{1,3})\s*일(?:분)?(?!\s*\d*\s*회)")
+INLINE_RE = re.compile(rf"(\d+(?:\.\d+)?|1/2|½)\s*({UNIT})\s*(?:,|\s)*(?:1일|하루)\s*(\d)\s*회\s*(?:,|\s)*(\d{{1,3}})\s*일")
+NUMS3_RE = re.compile(r"^\s*(\d+(?:\.\d+)?)\s+(\d)\s+(\d{1,3})\s*$")
+EDI_RE = re.compile(r"(?<!\d)(\d{9})(?!\d)")
+TIMING_RE = re.compile(r"((?:(?:아침|점심|저녁)[,\s·]*)*(?:식[전후]\s*\d+\s*(?:분|시간)|식[전후]|식사\s*직후|식간)|취침\s*전|공복|필요\s*시|아침|점심|저녁)")
+DATE_RE = re.compile(r"(20\d{2})\s*[-./년]\s*(\d{1,2})\s*[-./월]\s*(\d{1,2})")
+DATE_KEY = re.compile(r"진료일|처방일|교부일|조제일|발행일|교부\s*연월일")
+KCD_RE = re.compile(r"(?<![A-Za-z0-9])([A-Z])\s?(\d{2})(?:\.?(\d{1,3}))?(?![0-9])")
+DX_KEY = re.compile(r"상병|질병|진단|병명|분류기호|코드")
+
+
+def _num(s: str) -> float:
+    return 0.5 if s in ("1/2", "½") else float(s)
+
+
+def _is_name(line: str) -> bool:
+    t = line.strip()
+    if len(t) < 3 or DOSE_RE.match(t) or TIMES_RE.search(t) and len(t) < 8:
+        return False
+    if HEADER.search(t) and not re.search(r"\(.*[가-힣].*\)", t):
+        return False
+    m = NAME_RE.search(t)
+    return bool(m) and len(re.sub(r"[\s\d.]", "", m.group(0))) >= 2
+
+
+def _date(lines: list[str]) -> date | None:
+    cands = []
+    for i, ln in enumerate(lines):
+        for m in DATE_RE.finditer(ln):
+            try:
+                d = date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+            except ValueError:
+                continue
+            near = DATE_KEY.search(ln) or (i > 0 and DATE_KEY.search(lines[i - 1]))
+            cands.append((0 if near else 1, i, d))
+    return min(cands)[2] if cands else None
+
+
+def _diagnoses(lines: list[str]) -> list[Diagnosis]:
+    out, seen = [], set()
+    for i, ln in enumerate(lines):
+        ln = re.sub(r"\[([1l|])(\d{2}(?:\.\d{1,3})?)\]", r"[I\2]", ln)  # OCR이 I를 1로 읽은 경우
+        ln = re.sub(r"\[0(\d{2}(?:\.\d{1,3})?)\]", r"[O\1]", ln)
+        if not (DX_KEY.search(ln) or (i > 0 and DX_KEY.search(lines[i - 1])) or ln.lstrip().startswith(("[", "("))):
+            continue
+        for m in KCD_RE.finditer(ln):
+            code = m.group(1) + m.group(2) + (("." + m.group(3)) if m.group(3) else "")
+            if code in seen:
+                continue
+            seen.add(code)
+            rest = ln[m.end():].strip(" ]):·-")
+            name = re.sub(r"^[\]\)\s:]+", "", rest).strip() or None
+            out.append(Diagnosis(kcd_code=code, name=name if name and re.search(r"[가-힣]", name) else None))
+    return out
+
+
+def _fill(item: dict, text: str) -> None:
+    m = INLINE_RE.search(text)
+    if m:
+        item.setdefault("dose_per_time", _num(m.group(1))); item.setdefault("dose_unit", m.group(2))
+        item.setdefault("times_per_day", int(m.group(3))); item.setdefault("total_days", int(m.group(4)))
+    m = NUMS3_RE.match(text)
+    if m:
+        item.setdefault("dose_per_time", float(m.group(1))); item.setdefault("times_per_day", int(m.group(2)))
+        item.setdefault("total_days", int(m.group(3)))
+        return
+    m = DOSE_RE.match(text)
+    if m and "dose_per_time" not in item:
+        item["dose_per_time"] = _num(m.group(1))
+        if m.group(2):
+            item["dose_unit"] = m.group(2)
+        return
+    m = TIMES_RE.search(text)
+    if m and "times_per_day" not in item:
+        item["times_per_day"] = int(m.group(1) or m.group(2))
+    m = DAYS_RE.search(text)
+    if m and "total_days" not in item and not TIMES_RE.fullmatch(text.strip()):
+        item["total_days"] = int(m.group(1))
+    m = re.match(rf"^\s*(\d+(?:\.\d+)?)\s*({UNIT})", text)
+    if m and "dose_per_time" not in item:
+        item["dose_per_time"] = _num(m.group(1)); item["dose_unit"] = m.group(2)
+    t = TIMING_RE.search(text)
+    if t and "timing" not in item:
+        item["timing"] = t.group(1)
+
+
+def _split_name(line: str) -> tuple[str, str]:
+    """약 이름 뒤에 같은 줄로 붙은 '1정 하루 2회 7일' 부분을 떼어 낸다."""
+    m = re.search(rf"\s(\d+(?:\.\d+)?|1/2)\s*{UNIT}\s*(?:,|\s)*(?:1일|하루|\d\s*회)", line)
+    return (line[:m.start()].strip(), line[m.start():]) if m else (line.strip(), "")
+
+
+def structure_rules(lines: list[str]) -> StructuredDoc:
+    lines = [ln for ln in lines if ln and ln.strip()]
+    kind = "MED_BAG" if any(re.search(r"약\s*봉투|복약\s*안내|조제\s*약사", ln) for ln in lines) else "PRESCRIPTION"
+    items: list[dict] = []
+    common_timing = None
+    for ln in lines:
+        if _is_name(ln):
+            name, rest = _split_name(ln)
+            edi = EDI_RE.search(name)
+            it = {"name": EDI_RE.sub("", name).strip(" ,"), "edi_code": edi.group(1) if edi else None}
+            items.append(it)
+            if rest:
+                _fill(it, rest)
+            continue
+        if re.search(r"복용법|용법", ln):
+            t = TIMING_RE.search(ln)
+            common_timing = common_timing or (ln.split(":", 1)[-1].strip() if t else None)
+            continue
+        if items:
+            for part in re.split(r"\s{2,}", ln):
+                _fill(items[-1], part)
+            _fill(items[-1], ln)
+    unclear = []
+    drugs = []
+    for it in items:
+        if common_timing and "timing" not in it:
+            it["timing"] = common_timing
+        miss = [k for k, lab in (("dose_per_time", "1회량"), ("times_per_day", "횟수"), ("total_days", "일수")) if it.get(k) is None]
+        if miss:
+            unclear.append(f"{it['name']}: " + "·".join({"dose_per_time": "1회량", "times_per_day": "횟수", "total_days": "일수"}[k] for k in miss) + " 확인 필요")
+        drugs.append(DrugItem(**{k: it.get(k) for k in DrugItem.model_fields}))
+    if not drugs:
+        unclear.append("약 이름을 찾지 못했어요. 직접 입력해 주세요.")
+    return StructuredDoc(doc_kind=kind, visit_date=_date(lines), drugs=drugs, diagnoses=_diagnoses(lines), unclear=unclear)
