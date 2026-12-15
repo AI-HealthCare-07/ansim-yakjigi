@@ -17,6 +17,7 @@ def test_병명이_허가_효능에_있으면_상단_경고_없이_한번만_확
     assert r["banner"] is None and r["alert_names"] == []
     assert r["notes"][0]["category"] == CHECK_ONCE and "임의로 끊지 마세요" in r["notes"][0]["text"]
     assert [a["level"] for a in r["ask"]] == ["INFO"]
+    assert r["ask"][0]["question"].startswith("타그리소정 처방에")  # 어느 약인지 이름을 적는다
 
 
 def test_허가_효능에서_못_찾으면_승인_동의_확인과_상단_안내():

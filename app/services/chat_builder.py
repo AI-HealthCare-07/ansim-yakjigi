@@ -353,9 +353,10 @@ def answer_pairs(items: list[dict], pairs: list[dict], dups: list[dict] | None =
     if any(i.get("anticancer") for i in items):  # 항암제: 병용 요법 승인 기준은 이 서비스가 확인하지 못한다
         from app.services.guide_builder import ANTICANCER_NOTE
         apr(ANTICANCER_NOTE)
-        from app.services.approval_status import COMBO_ASK, is_combo
+        from app.services.approval_status import COMBO_ASK, drug_names, is_combo
+        anti = drug_names([i["item_name"] for i in items if i.get("anticancer")])
         res["visit_questions"] = (res["visit_questions"] or []) + [
-            "◆ 이 약 처방에 필요한 승인과 설명·동의 절차를 거쳤는지 알려 주세요."] + (
+            f"◆ {anti} 처방에 필요한 승인과 설명·동의 절차를 거쳤는지 알려 주세요."] + (
             ["◆ " + COMBO_ASK[0]] if is_combo(items) else [])  # 급여·비용 문구는 쓰지 않는다(12/15 결정)
     from app.services.approval import approval_notes
     for n in approval_notes(items):
