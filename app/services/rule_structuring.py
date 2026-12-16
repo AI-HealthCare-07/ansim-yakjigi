@@ -17,13 +17,16 @@ UNIT = r"(?:정|캡슐|포|mL|ml|ML|cc|T|C|g|방울|매|개|스푼|앰플)"
 NAME_RE = re.compile(rf"[가-힣A-Za-z][가-힣A-Za-z0-9.\-/·\s]*?{FORM}(?:[\s\d.,/]*(?:mg|밀리그램|밀리그람|mcg|마이크로그램|g|그램|ml|mL|%|IU))*")
 HEADER = re.compile(r"처방|명칭|약이름|약 이름|1회량|투약량|횟수|일수|복용법|용법|주의|가상|성명|생년|환자|진료|교부|조제|의료기관|약국|전화|TEL|FAX|면허|서명|본인부담|급여|합계|금액|영수")
 DOSE_RE = re.compile(rf"^\s*(\d+(?:\.\d+)?|1/2|½)\s*({UNIT})?\s*$")
-TIMES_RE = re.compile(r"(?:1일|하루|일)\s*(\d)\s*회|^\s*(\d)\s*회\s*$")
+TIMES_RE = re.compile(r"(?:1일|하루|일)\s*(\d)\s*[회번]|^\s*(\d)\s*회\s*$")
 DAYS_RE = re.compile(r"(\d{1,3})\s*일(?:분)?(?!\s*\d*\s*회)")
 INLINE_RE = re.compile(rf"(\d+(?:\.\d+)?|1/2|½)\s*({UNIT})\s*(?:,|\s)*(?:1일|하루)\s*(\d)\s*회\s*(?:,|\s)*(\d{{1,3}})\s*일")
 # 약봉투의 효능·주의 문장은 약 이름이 아니다(12/16 데모 사진: "기침을 줄이는 약", "[에페리손정 50mg] 졸음…", "약은 정해진 시간에…")
-SENTENCE_RE = re.compile(r"^\s*\[|^\s*주의|세요|십시오|니다|습니다|(?:는|은|을|를|ㄴ)\s*약(?![가-힣])|약은|이\s*약")
+SENTENCE_RE = re.compile(r"^\s*\[|^\s*주의|세요|십시오|니다|습니다|드시고|드실|보관|(?:는|은|을|를|ㄴ)\s*약(?![가-힣])|약은|이\s*약")
 # 문장 중간에 붙은 "1정,하루2회" (예: "콧물을 줄이는 약1정,하루2회")
 DOSE_TIMES_RE = re.compile(rf"(\d+(?:\.\d+)?|1/2|½)\s*({UNIT})\s*[,|·]?\s*(?:1일|하루)\s*(\d)\s*회")
+# 약봉투 한 줄 형식: "1회1정·하루1번·30일분" (12/16 tune 200: 약봉투 374개 약 모두 이 형식)
+BAG_RE = re.compile(rf"^\s*1\s*회\s*(\d+(?:\.\d+)?|1/2|½)\s*({UNIT})\s*[·,:\-\s]*(?:하루|1일)\s*(\d)\s*[회번](?:\s*[·,:\-\s]*(\d{{1,3}})\s*일)?")
+BAG_LINE = re.compile(r"^\s*1\s*회\s*\d|하루\s*\d\s*번|\d\s*일분")
 NUMS3_RE = re.compile(r"^\s*(\d+(?:\.\d+)?)\s+(\d)\s+(\d{1,3})\s*$")
 EDI_RE = re.compile(r"(?<!\d)(\d{9})(?!\d)")
 TIMING_RE = re.compile(r"((?:(?:아침|점심|저녁)[,\s·]*)*(?:식[전후]\s*\d+\s*(?:분|시간)|식[전후]|식사\s*직후|식간)|취침\s*전|공복|필요\s*시|필요할\s*때|아침|점심|저녁)")
@@ -33,6 +36,18 @@ KCD_RE = re.compile(r"(?<![A-Za-z0-9])([A-Z])\s?(\d{2})(?:\.?(\d{1,3}))?(?![0-9]
 DX_KEY = re.compile(r"상병|질병|진단|병명|분류기호|코드")
 
 
+def _clean(line: str) -> str:
+    """약봉투 복용 줄에서 자주 보이는 OCR 오인식만 고친다(캡슬→캡슐, 학루→하루, 1피→1회 등)."""
+    t = re.sub(r"캡슬|캡술|캅셀|컵슬|램슬|립슬", "캡슐", line)
+    if re.match(r"^\s*1\s*[회피]\s*\d", t):
+        t = re.sub(r"^(\s*1\s*)피", r"\1회", t)
+        t = re.sub(r"^(\s*1\s*회\s*\d+\s*)[청형]", r"\1정", t)
+        t = re.sub(r"(?:학루|아루|하부|이루|해류|매류|테류)(\s*\d)", r"하루\1", t)
+        t = re.sub(r"(하루\s*\d\s*)[반빈인]", r"\1번", t)
+        t = re.sub(r"(\d\s*)(?:월문|일교|일문)", r"\1일분", t)
+    return t
+
+
 def _num(s: str) -> float:
     return 0.5 if s in ("1/2", "½") else float(s)
 
@@ -40,6 +55,8 @@ def _num(s: str) -> float:
 def _is_name(line: str) -> bool:
     t = line.strip()
     if len(t) < 3 or DOSE_RE.match(t) or TIMES_RE.search(t) and len(t) < 8:
+        return False
+    if BAG_LINE.search(t) or re.match(r"\s*복용\s*[:：]", t):
         return False
     if SENTENCE_RE.search(t):
         return False
@@ -87,6 +104,13 @@ def _diagnoses(lines: list[str]) -> list[Diagnosis]:
 
 
 def _fill(item: dict, text: str) -> None:
+    m = BAG_RE.match(text)
+    if m:
+        item.setdefault("dose_per_time", _num(m.group(1))); item.setdefault("dose_unit", m.group(2))
+        item.setdefault("times_per_day", int(m.group(3)))
+        if m.group(4):
+            item.setdefault("total_days", int(m.group(4)))
+        return
     m = INLINE_RE.search(text)
     if m:
         item.setdefault("dose_per_time", _num(m.group(1))); item.setdefault("dose_unit", m.group(2))
@@ -110,7 +134,7 @@ def _fill(item: dict, text: str) -> None:
     if m and "times_per_day" not in item:
         item["times_per_day"] = int(m.group(1) or m.group(2))
     m = DAYS_RE.search(text)
-    if m and "total_days" not in item and not TIMES_RE.fullmatch(text.strip()):
+    if m and "total_days" not in item and not TABLE_END.search(text) and not TIMES_RE.fullmatch(text.strip()):
         item["total_days"] = int(m.group(1))
     m = re.match(rf"^\s*(\d+(?:\.\d+)?)\s*({UNIT})", text)
     if m and "dose_per_time" not in item:
@@ -120,6 +144,42 @@ def _fill(item: dict, text: str) -> None:
         item["timing"] = t.group(1)
 
 
+TABLE_END = re.compile(r"사용\s*기간|교부일로부터|조제\s*시|특이\s*사항")
+CELL_DOSE = re.compile(r"^\s*(\d+(?:\.\d+)?|1/2|½)\s*([^\d\s회일]{0,3})\s*$")
+CELL_TIMES = re.compile(r"^\s*(\d)\s*회\s*$")
+CELL_DAYS = re.compile(r"^\s*(\d{1,3})\s*일\s*$")
+
+
+def _table_by_order(lines: list[str]) -> list[dict] | None:
+    """처방전 표: OCR이 칸 순서를 섞어 읽어도 약 이름·1회량·횟수·일수가 같은 수만큼 있으면 위에서부터 차례로 짝짓는다.
+    수가 하나라도 다르면 None을 돌려 기존 방식(바로 아래 줄 채우기)을 쓴다."""
+    start = next((i for i, x in enumerate(lines) if re.search(r"용법", x) and not _is_name(x)), None)
+    if start is None:
+        return None
+    names, dose, times, days = [], [], [], []
+    for ln in lines[start + 1:]:
+        if TABLE_END.search(ln):
+            break
+        if HEADER.search(ln) and not _is_name(ln):
+            continue
+        if _is_name(ln):
+            names.append(_split_name(ln)[0])
+        elif m := CELL_TIMES.match(ln):
+            times.append(int(m.group(1)))
+        elif m := CELL_DAYS.match(ln):
+            days.append(int(m.group(1)))
+        elif m := CELL_DOSE.match(ln):
+            dose.append((_num(m.group(1)), m.group(2) if re.fullmatch(UNIT, m.group(2) or "") else None))
+    if not names or not (len(names) == len(dose) == len(times) == len(days)):
+        return None
+    out = []
+    for n, (d, u), t, dy in zip(names, dose, times, days):
+        edi = EDI_RE.search(n)
+        out.append({"name": EDI_RE.sub("", n).strip(" ,"), "edi_code": edi.group(1) if edi else None,
+                    "dose_per_time": d, "dose_unit": u, "times_per_day": t, "total_days": dy})
+    return out
+
+
 def _split_name(line: str) -> tuple[str, str]:
     """약 이름 뒤에 같은 줄로 붙은 '1정 하루 2회 7일' 부분을 떼어 낸다."""
     m = re.search(rf"\s(\d+(?:\.\d+)?|1/2)\s*{UNIT}\s*(?:,|\s)*(?:1일|하루|\d\s*회)", line)
@@ -127,7 +187,7 @@ def _split_name(line: str) -> tuple[str, str]:
 
 
 def structure_rules(lines: list[str]) -> StructuredDoc:
-    lines = [ln for ln in lines if ln and ln.strip()]
+    lines = [_clean(ln) for ln in lines if ln and ln.strip()]
     kind = "MED_BAG" if any(re.search(r"약\s*봉투|복약\s*안내|조제\s*약사", ln) for ln in lines) else "PRESCRIPTION"
     items: list[dict] = []
     common_timing = None
@@ -140,6 +200,9 @@ def structure_rules(lines: list[str]) -> StructuredDoc:
             if rest:
                 _fill(it, rest)
             continue
+        if items and re.match(r"\s*복용\s*[:：]", ln):  # 약봉투: 약마다 "복용:아침 식후"
+            items[-1].setdefault("timing", ln.split(":", 1)[-1].split("：", 1)[-1].strip())
+            continue
         if re.search(r"복용법|용법", ln):
             t = TIMING_RE.search(ln)
             common_timing = common_timing or (ln.split(":", 1)[-1].strip() if t else None)
@@ -148,6 +211,11 @@ def structure_rules(lines: list[str]) -> StructuredDoc:
             for part in re.split(r"\s{2,}", ln):
                 _fill(items[-1], part)
             _fill(items[-1], ln)
+    if kind == "PRESCRIPTION" and (ordered := _table_by_order(lines)):
+        for o, it in zip(ordered, items if len(items) == len(ordered) else [{}] * len(ordered)):
+            if it.get("timing"):
+                o["timing"] = it["timing"]
+        items = ordered
     unclear = []
     drugs = []
     for it in items:

@@ -50,3 +50,19 @@ def test_med_bag_sentences_are_not_drug_names():
 def test_kcd_code_alone_under_label():
     doc = structure_rules(["진단서", "병명", "본태성(일차성)고혈압", "상병코드", "110"])
     assert [(d.kcd_code, d.name) for d in doc.diagnoses] == [("I10", "본태성(일차성)고혈압")]
+
+
+def test_med_bag_one_line_format_with_ocr_typos():
+    lines = ["약봉투", "복약 안내", "가나다캡슬100mg", "1회 2캡술·학루2번·30일분", "복용:식사 1시간 전",
+             "라마바정5mg", "1피1정-하루1반-7월문", "※정해진 시간에 드시고, 서늘한 곳에 보관하세요."]
+    doc = structure_rules(lines)
+    got = [(d.dose_per_time, d.times_per_day, d.total_days) for d in doc.drugs]
+    assert got == [(2, 2, 30), (1, 1, 7)]
+    assert doc.drugs[0].timing == "식사 1시간 전"
+
+
+def test_prescription_cells_out_of_order_are_paired_by_order():
+    lines = ["처방전", "처방 의약품의 명칭/1회 투약량/1일 투여횟수/총 투약일수/용법", "가나다정 10mg", "1정", "2회", "14일",
+             "1정", "1회", "30일", "라마바캡슐 5mg", "사용기간", "교부일로부터 3일간"]
+    doc = structure_rules(lines)
+    assert [(d.dose_per_time, d.times_per_day, d.total_days) for d in doc.drugs] == [(1, 2, 14), (1, 1, 30)]
