@@ -15,14 +15,13 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from tortoise import connections
 
-from app.dependencies.security import CurrentUserId
 from app.apis.v1.review_routers import medicine_status
+from app.dependencies.security import CurrentUserId
 from app.services import easy_words
 from app.services.approval import approval_cats
-from app.services.guide_builder import assemble_guide, is_anticancer
-from app.services.inactive_status import official_status
 from app.services.dup_check import load_dups
-from app.services.guide_builder import permit_paragraphs
+from app.services.guide_builder import assemble_guide, is_anticancer, permit_paragraphs
+from app.services.inactive_status import official_status
 from app.services.schedule_builder import build_schedule, build_table
 
 guide_router = APIRouter(prefix="/documents", tags=["guides"])
@@ -217,7 +216,7 @@ async def get_guide_easy(uid: CurrentUserId, document_id: uuid.UUID, ai: bool = 
     return await _build_easy(uid, document_id, [], ai)
 
 
-AI_DECLINED_NOTE = "AI 사용에 동의하지 않으셔서 쉬운 설명은 만들지 않았어요. 아래 ② 의약품 허가 정보의 원문을 확인해 주세요."
+AI_DECLINED_NOTE = "AI 서비스 이용 동의 없이 볼 수 있는 쉬운 설명이 아직 없어요. 아래 ② 의약품 허가 정보의 원문을 확인해 주세요."
 
 
 class EasyBody(BaseModel):
@@ -305,10 +304,12 @@ SELECT efficacy AS e, usage AS u, caution AS c, generator FROM medicine_easy_tex
 """
 
 
-NOAI_LEAD_NONE = ("AI 사용(국외 이전)에 동의하지 않으셔서 AI가 약마다 쉬운 말로 풀어 쓰는 '쉬운 약 설명'은 받으실 수 없어요. "
-                  "쉬운 약 설명을 받으려면 서류를 올릴 때 [선택] AI 동의에 체크해 주세요.")
-NOAI_LEAD_SOME = ("AI 사용(국외 이전)에 동의하지 않으셔서 AI가 쓴 쉬운 설명 대신 식약처 공식 설명(e약은요) 원문을 보여 드려요. "
-                  "AI 설명을 받으려면 서류를 올릴 때 [선택] AI 동의에 체크해 주세요.")
+# AI 미동의여도 쉬운 설명이 나오는 약이 있다(e약은요, 미리 만들어 검증한 설명). "못 받는다"고 단정하지 않고 약마다의 사실만 알린다(12/16).
+NOAI_LEAD_NONE = ("올리신 약은 아직 쉬운 약 설명이 준비되지 않았어요. "
+                  "AI 서비스 이용 동의를 하지 않아도 식약처 쉬운 설명(e약은요)이나 미리 만들어 검증한 설명이 있는 약은 여기에 보여 드려요.")
+NOAI_LEAD_SOME = ("AI 서비스 이용 동의 없이 볼 수 있는 쉬운 약 설명을 보여 드려요. "
+                  "식약처 쉬운 설명(e약은요) 원문이나 미리 만들어 검증한 설명이에요.")
+NOAI_AI_OPTION = "설명이 없는 약도 바로 쉬운 말로 받아 보시려면 서류를 올릴 때 [선택] AI 서비스 이용 동의에 체크해 주세요."
 
 
 def _first(text: str | None, n: int = 2, limit: int = 300) -> str:
@@ -352,7 +353,9 @@ async def _easy_without_ai(conn, rows: list[dict]) -> dict:
     if not items:
         note = (f"올린 약 {missing}개는 식약처 쉬운 설명(e약은요)이 없는 약(주로 전문의약품)이에요. 아래 ② 의약품 허가 정보의 원문을 확인하고, 궁금한 점은 약사에게 물어보세요."
                 if missing else AI_DECLINED_NOTE)
-        return {"available": False, "ai_declined": True, "ai_generated": False, "items": [], "lead": NOAI_LEAD_NONE, "note": note}
+        return {"available": False, "ai_declined": True, "ai_generated": False, "items": [], "lead": NOAI_LEAD_NONE,
+                "note": f"{note} {NOAI_AI_OPTION}" if missing else note}
+    note += f" {NOAI_AI_OPTION}" if missing else ""
     return {"available": True, "ai_declined": True, "ai_generated": False, "items": items, "lead": NOAI_LEAD_SOME, "note": note}
 
 

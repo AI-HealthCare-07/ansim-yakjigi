@@ -25,7 +25,8 @@ MED = {"1": [{"item_seq": "1", "item_name": "타이레놀정500mg", "e": "<p>이
 
 def test_mfds_easy_used_verbatim_and_missing_counted():
     r = asyncio.run(g._easy_without_ai(Conn(med=MED, pre_error=True), [{"item_seq": "1"}, {"item_seq": "2"}]))
-    assert r["available"] and not r["ai_generated"] and "e약은요) 원문을 보여 드려요" in r["lead"]
+    assert r["available"] and not r["ai_generated"] and "e약은요) 원문" in r["lead"]
+    assert "AI 서비스 이용 동의에 체크" in r["note"]  # 설명 없는 약이 있을 때만 AI 선택을 알린다
     it = r["items"][0]
     assert it["source"] == "MFDS_EASY" and it["use"] == "이 약은 감기로 인한 발열 및 통증에 사용합니다."
     assert "셋째" not in it["how"]
@@ -41,6 +42,7 @@ def test_validated_precomputed_text_wins():
 def test_nothing_available_falls_back_to_declined_note():
     r = asyncio.run(g._easy_without_ai(Conn(med=MED), [{"item_seq": "2"}]))
     assert not r["available"] and "e약은요)이 없는 약" in r["note"] and "1개" in r["note"]
-    assert "받으실 수 없어요" in r["lead"] and "AI 동의에 체크" in r["lead"]  # 무엇을 못 받는지와 받는 방법을 먼저 알린다
+    assert "아직 쉬운 약 설명이 준비되지 않았어요" in r["lead"] and "AI 서비스 이용 동의에 체크" in r["note"]
+    assert all(w not in r["lead"] for w in ("받으실 수 없", "받을 수 없"))
     r2 = asyncio.run(g._easy_without_ai(Conn(med=MED), []))
     assert r2["note"] == g.AI_DECLINED_NOTE
