@@ -66,6 +66,26 @@ DUR_LABELS = {  # 와이어프레임 DurBadge 라벨. DB(dur_api_items.dur_type)
     "CONCOMITANT": "함께 복용 금기", "PREGNANCY": "임부 금기", "ELDERLY": "고령자 주의", "AGE": "연령 주의",
     "DOSE": "용량 주의", "PERIOD": "먹는 기간 주의", "DUPLICATE": "같은 효능 약 겹침 주의", "SPLIT": "나누거나 부수면 안 되는 약",
 }
+DUR_TYPE_NOTES = {  # DUR 원문 문장이 비어 있을 때 유형의 뜻만 알려 준다(내용을 지어내지 않음, 12/17)
+    "노인주의": "식약처가 65세 이상 고령자에게 주의하도록 지정한 성분이에요.",
+    "임부금기": "식약처가 임신 중 사용하지 않도록 지정한 성분이에요.",
+    "특정연령대금기": "식약처가 특정 나이대에서 사용하지 않도록 지정한 성분이에요.",
+    "용량주의": "식약처가 하루 최대 용량을 넘지 않도록 지정한 성분이에요.",
+    "투여기간주의": "식약처가 정해진 기간보다 오래 쓰지 않도록 지정한 성분이에요.",
+    "분할주의": "식약처가 나누거나 부수지 않도록 지정한 약이에요.",
+}
+_DUR_QUOTE = re.compile(r'^["\'“”‘’]+|["\'“”‘’]+$')
+_DUR_DOT = re.compile(r"\.(?=[가-힣A-Za-z(])")
+
+
+def clean_dur_text(t: str | None) -> str | None:
+    """DUR 원문 앞뒤 따옴표를 떼고, 마침표 뒤 붙은 문장에 띄어쓰기를 넣는다(소수점은 그대로)."""
+    if not t:
+        return None
+    t = _DUR_QUOTE.sub("", t.strip()).strip()
+    return _DUR_DOT.sub(". ", t) or None
+
+
 ANTICANCER_NOTE = ("항암제는 허가 범위나 함께 쓰는 약의 조합(병용 요법)에 따라 승인 절차가 따로 있을 수 있어요. "
                    "이 서비스는 승인과 설명·동의를 받았는지 확인하지 못해요. "
                    "'함께 먹으면 안 되는 조합이 없다'는 결과가 병용해도 된다는 뜻은 아니니, 담당 의사·약사에게 확인하세요. 임의로 끊지 마세요.")  # 약사 확인 대상. 급여·비용 문구는 쓰지 않는다(12/15 결정)
@@ -188,7 +208,7 @@ def assemble_guide(items: list[dict], pairs: list[dict], skipped: list[dict] | N
         dur, seen_dur = [], set()
         for d in it.get("dur_items") or []:
             t = d.get("dur_type")
-            text = (d.get("prohbt_content") or "").strip() or None
+            text = clean_dur_text(d.get("prohbt_content"))
             remark = (d.get("remark") or "").strip() or None
             if (t, text, remark) in seen_dur:  # 성분마다 같은 문구가 반복되는 것은 한 번만
                 continue
@@ -196,6 +216,7 @@ def assemble_guide(items: list[dict], pairs: list[dict], skipped: list[dict] | N
             ref = cites.add("DUR_ITEM", f"식약처 고시 의약품 적정사용(DUR) 정보 – {it['item_name']}", _fmt_date(d.get("notification_date")))
             dur.append({"type": t, "label": DUR_LABELS.get(t, "주의 항목"),
                         "text": text, "remark": remark, "ref": ref,
+                        "type_note": None if (text or remark) else DUR_TYPE_NOTES.get(t),
                         "by_ingredient": bool(d.get("by_ingredient"))})
         out_items.append({
             "item_id": it.get("item_id"), "drug_name": it["drug_name"], "item_seq": it["item_seq"],

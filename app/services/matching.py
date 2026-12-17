@@ -94,6 +94,16 @@ SELECT m.item_seq::text AS item_seq, m.item_name, m.entp_name, m.item_ingr_name 
  LIMIT 6
 """
 
+SQL_SAME_INGR = f"""
+SELECT m.item_seq::text AS item_seq, m.item_name, m.entp_name, m.item_ingr_name AS ingredient,
+       {_HAS_CODE} AS has_ingr_code
+  FROM medicines m
+ WHERE m.item_ingr_name = $1 AND NOT (m.item_seq::text = ANY($2::text[]))
+   AND EXISTS (SELECT 1 FROM v_active_medicines a WHERE a.item_seq = m.item_seq)
+ ORDER BY m.item_name
+ LIMIT 8
+"""  # 이름 검색 결과가 적을 때 같은 성분의 다른 제품도 고를 수 있게(12/17)
+
 SQL_NAME_PREFIXED = f"""
 SELECT m.item_seq::text AS item_seq, m.item_name, m.entp_name, m.item_ingr_name AS ingredient,
        {_HAS_CODE} AS has_ingr_code
