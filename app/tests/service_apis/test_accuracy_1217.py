@@ -70,3 +70,14 @@ def test_prescribed_dose_line_from_document_only():
     assert rx_text({}) is None  # 읽은 값이 없으면 만들지 않는다
     out = _with_rx({"items": [{"item_seq": "1"}, {"item_seq": "2"}]}, [{"item_seq": "1", "times_per_day": 2}])
     assert out["items"][0]["rx"] == "하루 2번" and "rx" not in out["items"][1]
+
+
+def test_dur_text_clean_and_type_note():
+    from app.services.guide_builder import assemble_guide, clean_dur_text
+
+    assert clean_dur_text('"임부에 대한 안전성 미확립.임신 말기에 투여시 위험"') == "임부에 대한 안전성 미확립. 임신 말기에 투여시 위험"
+    assert clean_dur_text("1일 최대 0.5 mg.") == "1일 최대 0.5 mg."
+    it = {"item_id": 1, "drug_name": "가", "item_seq": "1", "item_name": "가주", "ee": None, "ud": None,
+          "dur_items": [{"dur_type": "노인주의", "prohbt_content": None, "remark": None}]}
+    d = assemble_guide([it], [])["items"][0]["dur_items"][0]
+    assert d["text"] is None and "65세 이상" in d["type_note"]
