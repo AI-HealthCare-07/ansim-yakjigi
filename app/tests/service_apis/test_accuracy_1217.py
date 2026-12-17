@@ -81,3 +81,12 @@ def test_dur_text_clean_and_type_note():
           "dur_items": [{"dur_type": "노인주의", "prohbt_content": None, "remark": None}]}
     d = assemble_guide([it], [])["items"][0]["dur_items"][0]
     assert d["text"] is None and "65세 이상" in d["type_note"]
+
+
+def test_dx_specific_names_from_certificate():
+    from app.services.dx_match import core_terms, efficacy_sentences
+
+    z = "계절성 및 다년성 알레르기성 비염, 알레르기성 결막염"
+    assert efficacy_sentences(z, core_terms({"name": "기타 계절알레르기비염"}))
+    l = "1) 원발성 고콜레스테롤혈증(이형접합 가족형 및 비가족형) 환자의 식이요법의 보조제"
+    assert efficacy_sentences(l, core_terms({"name": "순수 고콜레스테롤혈증"}))
