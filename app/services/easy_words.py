@@ -164,11 +164,36 @@ def validate_guide(text: str, drugs: list[dict]) -> dict[int, dict]:
     return res
 
 
+_GUIDE_ONE_CACHE: dict[tuple, dict] = {}
+
+
 async def simplify_guide(drugs: list[dict]) -> dict[int, dict] | None:
-    """drugs: [{"n","name","efficacy","usage","caution"}(원문 글자)]. 실패하면 None."""
+    """약마다 따로 AI를 불러 동시에 실행한다(한 번에 몰아 쓰면 출력이 길어 8초 안팎). 약별 결과는 원문이 같으면 다시 쓴다.
+    drugs: [{"n","name","efficacy","usage","caution"}(원문 글자)]. 하나도 못 만들면 None."""
     drugs = [d for d in drugs if d.get("efficacy") or d.get("usage") or d.get("caution")]
     if not drugs:
         return None
+    sem = asyncio.Semaphore(8)
+
+    async def one(d: dict) -> tuple[int, dict | None]:
+        key = (d["name"], d.get("efficacy"), d.get("usage"), d.get("caution"))
+        hit = _GUIDE_ONE_CACHE.get(key)
+        if hit is not None:
+            return d["n"], hit
+        async with sem:
+            r = await _simplify_batch([d])
+        row = (r or {}).get(d["n"])
+        if row:
+            _GUIDE_ONE_CACHE[key] = row
+        return d["n"], row
+
+    done = await asyncio.gather(*(one(d) for d in drugs))
+    res = {n: row for n, row in done if row}
+    return res or None
+
+
+async def _simplify_batch(drugs: list[dict]) -> dict[int, dict] | None:
+    """한 묶음(보통 약 1개)을 AI 한 번으로 쉬운 말로 옮긴다. 실패하면 None."""
     if not os.getenv("ANTHROPIC_API_KEY"):
         log.warning("쉬운 약 설명: ANTHROPIC_API_KEY 없음")
         return None
