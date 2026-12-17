@@ -98,7 +98,7 @@ SQL_SAME_INGR = f"""
 SELECT m.item_seq::text AS item_seq, m.item_name, m.entp_name, m.item_ingr_name AS ingredient,
        {_HAS_CODE} AS has_ingr_code
   FROM medicines m
- WHERE m.item_ingr_name = $1 AND NOT (m.item_seq::text = ANY($2::text[]))
+ WHERE lower(btrim(m.item_ingr_name)) = lower(btrim($1)) AND NOT (m.item_seq::text = ANY($2::text[]))
    AND EXISTS (SELECT 1 FROM v_active_medicines a WHERE a.item_seq = m.item_seq)
  ORDER BY m.item_name
  LIMIT 8
