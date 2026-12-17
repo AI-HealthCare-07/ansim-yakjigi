@@ -500,7 +500,10 @@ function askMine(v,anchor,id){
     const box=document.createElement("div");box.className="sent em askmine";
     box.innerHTML=`<b>본인의 서류가 맞나요?</b><div class="note">${why}</div><button class="btn ok y">본인 서류예요</button><button class="btn sub n">아니에요</button>`;
     anchor.insertAdjacentElement("afterend",box);box.scrollIntoView({behavior:"smooth",block:"center"});
-    box.querySelector(".y").onclick=async()=>{box.remove();res(await ownerAnswer(id,true))};
+    box.querySelector(".y").onclick=async()=>{box.remove();const ok=await ownerAnswer(id,true);
+      document.querySelectorAll(".askok").forEach(x=>x.remove());
+      anchor.insertAdjacentHTML("afterend",ok?'<div class="note askok">✓ 본인 서류로 확인했어요.</div>':'<div class="note askok">본인 서류로 확인하지 못했어요. 서류에 적힌 이름·생년월일이 회원 정보와 맞는지 확인해 주세요.</div>');
+      res(ok)};
     box.querySelector(".n").onclick=async()=>{box.remove();await ownerAnswer(id,false);res(false)};
   });
 }
@@ -554,10 +557,10 @@ function openMoreDoc(g){
         $("#d2keep").onclick=()=>{$("#d2res").innerHTML=`<div class="note">이번 서류는 합치지 않았어요.</div>`;back()};
         $("#d2new").onclick=async()=>{await switchTo(u)};return}
       L.push({id:u.document_id,role:uRole});
-      const note={SAME:"이름과 생년월일이 기준 서류와 같아서 같은 사람의 서류로 확인했어요.",LIKELY:"생년월일이 기준 서류와 같아요. 이름은 확인하지 못했어요.",UNKNOWN:"이 서류에서는 이름·생년월일을 읽지 못해 같은 사람인지 확인할 수 없어요."}[who]||"";
+      const note={SAME:"이름과 생년월일이 기존 서류와 같아서 같은 사람의 서류로 확인했어요.",LIKELY:"생년월일이 기존 서류와 같아요. 이름은 확인하지 못했어요.",UNKNOWN:"이 서류에서는 이름·생년월일을 읽지 못해 같은 사람인지 확인할 수 없어요."}[who]||"";
       const show=()=>showMerge(g,u,st,d,note).catch(e=>m(e.message));
       if(who==="UNKNOWN"){
-        $("#d2res").innerHTML=`<div class="note">${esc(note)}</div><label><input type="checkbox" id="d2same"> 이 서류는 기준 서류와 같은 사람의 서류예요</label><button class="btn" id="d2ok" disabled>확인하고 보기</button><div class="note">다른 사람의 서류를 합치면 안내가 틀릴 수 있어요.</div>`;
+        $("#d2res").innerHTML=`<div class="note">${esc(note)}</div><label><input type="checkbox" id="d2same"> 이 서류는 기존 서류와 같은 사람의 서류예요</label><button class="btn" id="d2ok" disabled>확인하고 보기</button><div class="note">다른 사람의 서류를 합치면 안내가 틀릴 수 있어요.</div>`;
         $("#d2same").onchange=()=>{$("#d2ok").disabled=!$("#d2same").checked};$("#d2ok").onclick=show;
       }else show();
     }catch(e){m(e.message);$("#d2go").disabled=false;$("#d2go").textContent="글자 읽기 시작"}
