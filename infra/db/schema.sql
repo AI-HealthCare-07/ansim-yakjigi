@@ -1,5 +1,5 @@
 -- =============================================================================
---  안심약국 (Ansim Pharmacy) — PostgreSQL 16 서비스 스키마
+--  안심약지기 - 복약이 (Ansim Yakjigi) — PostgreSQL 16 서비스 스키마
 --  파일: infra/db/schema.sql
 --  기준 문서: 요구사항 정의서 겸 계획서(261125, 신혜원) + 구현계획 엑셀(261125)
 --  261125 수정: 기획 검토 결정 반영 → 맨 아래 20장 (docs/review/decision_log_261125.md)
@@ -209,7 +209,8 @@ CREATE TABLE IF NOT EXISTS data_versions (
     'HIRA_EDI_INGR',    -- 심평원 약가마스터(주성분코드)
     'MFDS_DUR',         -- DUR 성분단위
     'KDCA_HEALTHINFO',  -- 질병관리청 국가건강정보포털 생활 수칙
-    'WARNING_LEXICON'   -- 주의 단어 사전(직접 작성)
+    'WARNING_LEXICON',  -- 주의 단어 사전(직접 작성)
+    'EASY_GENERATED'    -- 약별 쉬운 설명(공개 자료로 미리 생성). patches/20261216_ai_optional.sql
   ))
 );
 -- 출처별 현재 버전은 하나만
@@ -282,7 +283,8 @@ CREATE TABLE IF NOT EXISTS consent_logs (
     'TERMS',               -- 서비스 이용약관
     'PRIVACY',             -- 개인정보 수집·이용
     'HEALTH_SENSITIVE',    -- 건강 민감정보 (이용약관과 별도, 미동의 시 건강정보 저장 불가)
-    'DOCUMENT_PROCESSING'  -- 업로드 문서 OCR 처리·원본 24시간 후 삭제 (DOC-001, SYS-001)
+    'DOCUMENT_PROCESSING', -- 업로드 문서 OCR 처리·원본 24시간 후 삭제 (DOC-001, SYS-001)
+    'AI_CROSS_BORDER'      -- [선택] AI 사용을 위한 국외 이전(제28조의8 ①1호, USR-004 12/16 변경). patches/20261216_ai_optional.sql
   )),
   CONSTRAINT ck_consent_action  CHECK (action IN ('AGREE','WITHDRAW')),
   CONSTRAINT ck_consent_channel CHECK (channel IN ('WEB','UPLOAD','SIGNUP'))

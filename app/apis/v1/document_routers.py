@@ -1,4 +1,4 @@
-from fastapi import APIRouter, File, Form, Request, UploadFile
+from fastapi import APIRouter, File, Form, Query, Request, UploadFile
 from fastapi.responses import JSONResponse
 
 from app.dependencies.security import CurrentUserId
@@ -15,13 +15,14 @@ async def upload_document(uid: CurrentUserId,
     doc_type: str = Form(...),
     consent_document_processing: bool = Form(False),
     consent_health_sensitive: bool = Form(False),
+    consent_ai: bool = Form(False),  # [선택] AI 사용(국외 이전) 동의
 ):
     raw = await file.read(MAX_BYTES + 1)  # 20MB를 넘는지만 알면 되므로 그 이상은 읽지 않는다
     try:
         return await save_upload(
             user_id=uid, doc_type=doc_type, filename=file.filename, raw=raw,
             consent_document_processing=consent_document_processing,
-            consent_health_sensitive=consent_health_sensitive,
+            consent_health_sensitive=consent_health_sensitive, consent_ai=consent_ai,
             user_agent=request.headers.get("user-agent"),
         )
     except UploadError as e:
@@ -40,7 +41,8 @@ STRUCT_ERR_STATUS = {"PII_RESIDUAL": 422, "NO_API_KEY": 503, "STRUCTURE_INVALID"
 
 
 @document_router.post("/{document_id}/structure")
-async def structure_document(uid: CurrentUserId, document_id: _uuid.UUID):
+async def structure_document(uid: CurrentUserId, document_id: _uuid.UUID, ai: bool = Query(True)):
+    """ai=False: 이용자가 AI 사용(국외 이전)에 동의하지 않았으면 서류 글자를 밖으로 보내지 않고 서버 안 규칙으로 정리한다."""
     row = await _repo.get_for_structure(document_id, uid)
     if row is None:
         return JSONResponse(status_code=404, content={"error_code": "NOT_FOUND", "message": "문서를 찾을 수 없어요."})
@@ -57,9 +59,22 @@ async def structure_document(uid: CurrentUserId, document_id: _uuid.UUID):
     import logging as _lg
     import time as _t
     _t0 = _t.perf_counter()
+    rule_dropped: list[str] = []
+    ai = ai and await _repo.has_ai_consent(document_id, uid)  # 화면 값이 아니라 기록된 동의를 기준으로 한다
+    if not ai:
+        from app.services.rule_structuring import structure_rules
+        doc = structure_rules(raw["lines"])
+        from app.services.matching import gate_rule_drugs
+        keep, rule_dropped = await gate_rule_drugs([d.model_dump(mode="json") for d in doc.drugs])
+        if rule_dropped:  # 의약품 목록에 없는 줄은 약 이름이 아닌 것으로 보고 뺀다(화면에 이름을 알린다)
+            doc.drugs = [d for i, d in enumerate(doc.drugs) if i in keep]
+            doc.unclear.append("의약품 목록에서 찾지 못해 뺀 줄: " + ", ".join(rule_dropped))
+        usage = {"model": "RULE", "attempts": 0, "input_tokens": 0, "output_tokens": 0}
+        _lg.getLogger("uvicorn.error").warning("시간: 규칙 약 정리 %.2f초 (AI 미사용)", _t.perf_counter() - _t0)
     try:
-        doc, usage = await structure_ocr(raw["lines"])
-        _lg.getLogger("uvicorn.error").warning("시간: AI 약 정리 %.1f초", _t.perf_counter() - _t0)
+        if ai:
+            doc, usage = await structure_ocr(raw["lines"])
+            _lg.getLogger("uvicorn.error").warning("시간: AI 약 정리 %.1f초", _t.perf_counter() - _t0)
     except StructuringError as e:
         return JSONResponse(status_code=STRUCT_ERR_STATUS.get(e.code, 500),
                             content={"error_code": e.code, "message": e.message})
@@ -76,6 +91,7 @@ async def structure_document(uid: CurrentUserId, document_id: _uuid.UUID):
     items = await match_document(document_id, data["drugs"])
     _lg.getLogger("uvicorn.error").warning("시간: 약 찾기 %.1f초", _t.perf_counter() - _t1)
     return {"document_id": str(document_id), "status": "MATCHED", "structured": data, "items": items, "usage": usage,
+            "structured_by": "AI" if ai else "RULE", "rule_dropped": rule_dropped,
             "timing": {"ai_sec": round(_t1 - _t0, 2), "match_sec": round(_t.perf_counter() - _t1, 2)}}
 
 
@@ -241,3 +257,18 @@ async def member_info(uid: CurrentUserId):
     local, _, dom = em.partition("@")
     masked = (local[:2] + "***@" + dom) if dom else None  # 같은 이름의 다른 계정과 구분하도록 이메일 앞부분만 보여 준다
     return {"name": r["name"], "gender": g or None, "gender_label": label, "birth_year": r["birth_year"], "email_masked": masked}
+
+
+@document_router.get("/{document_id}/same-rx/{other_id}")
+async def same_rx_check(uid: CurrentUserId, document_id: _uuid.UUID, other_id: _uuid.UUID,
+                        seqs: str = Query("", max_length=400)):
+    """두 서류가 같은 처방의 서류인지(SAME/DIFFERENT/UNKNOWN)와, 넘긴 약 중 전문의약품(rx_seqs).
+    같은 처방의 서류에서 전문의약품이 겹치는 것은 중복 처방이 아니다. 처방일만 비교하고 서류 내용은 돌려주지 않는다."""
+    import re
+    from app.services.same_rx import same_prescription
+    a, ok_a = await _repo.get_same_rx_meta(document_id, uid)
+    b, ok_b = await _repo.get_same_rx_meta(other_id, uid)
+    if not (ok_a and ok_b):
+        return JSONResponse(status_code=404, content={"error_code": "NOT_FOUND", "message": "문서를 찾을 수 없어요."})
+    want = [q for q in seqs.split(",")[:20] if re.fullmatch(r"\d{6,12}", q)]
+    return {"verdict": same_prescription(a, b), "rx_seqs": await _repo.rx_seqs_among(want)}

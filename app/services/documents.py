@@ -98,6 +98,7 @@ def prepare_file(raw: bytes) -> PreparedFile:
 async def save_upload(
     *, user_id: int, doc_type: str, filename: str | None, raw: bytes,
     consent_document_processing: bool, consent_health_sensitive: bool, user_agent: str | None,
+    consent_ai: bool = False,
 ) -> dict:
     if doc_type not in DOC_TYPES:
         raise UploadError(400, "INVALID_DOC_TYPE", "문서 종류를 다시 골라 주세요.")
@@ -107,7 +108,18 @@ async def save_upload(
 
     f = prepare_file(raw)
     # 진료기록/진단서도 사진으로 올릴 수 있다: PDF면 표 파싱, 사진이면 OCR 경로
-    track = "A_PDF_PARSE" if (doc_type == "MEDICAL_RECORD_PDF" and f.mime_type == "application/pdf") else "B_OCR"
+    # 글자가 든 PDF만 표 읽기. 스캔한 그림 PDF는 사진과 같이 글자 읽기(OCR)로 보낸다
+    track = "B_OCR"
+    if doc_type == "MEDICAL_RECORD_PDF" and f.mime_type == "application/pdf":
+        from starlette.concurrency import run_in_threadpool
+        from app.services.ocr import pdf_has_text_layer
+        from app.services.pdf_table import extract_records
+        try:  # 심평원 표 형식으로 읽히는 PDF만 표 읽기. 그 밖의 PDF(진단서 등 글자 PDF 포함)는 글자 읽기로 보낸다
+            if pdf_has_text_layer(f.data):
+                await run_in_threadpool(extract_records, f.data)
+                track = "A_PDF_PARSE"
+        except Exception:
+            track = "B_OCR"
 
     document_id = uuid.uuid4()
     user_dir = UPLOAD_ROOT / str(user_id)
@@ -123,7 +135,7 @@ async def save_upload(
             original_filename=os.path.basename(filename or "upload")[:200], mime_type=f.mime_type,
             file_size_bytes=len(f.data), page_count=f.page_count, file_sha256=f.sha256,
             storage_path=str(path), purge_after=datetime.now(timezone.utc) + RETENTION,
-            user_agent=(user_agent or "")[:300] or None,
+            user_agent=(user_agent or "")[:300] or None, consent_ai=consent_ai,
         )
     except Exception as e:
         path.unlink(missing_ok=True)
@@ -133,8 +145,8 @@ async def save_upload(
 
     result = {**row, "doc_type": doc_type, "source_track": track,
               "mime_type": f.mime_type, "page_count": f.page_count}
-    if f.mime_type.startswith("image/"):  # PDF는 품질 판정에서 제외(DOC-006)
-        result.update(await assess_image_quality(document_id, path))
+    if track == "B_OCR":  # 사진과 스캔 PDF는 글자 읽기와 품질 판정(DOC-006)
+        result.update(await assess_image_quality(document_id, path, user_id))
     return result
 
 
@@ -144,19 +156,19 @@ RETAKE_MESSAGES = {
 }
 
 
-async def assess_image_quality(document_id: uuid.UUID, path: Path) -> dict:
+async def assess_image_quality(document_id: uuid.UUID, path: Path, user_id: int | None = None) -> dict:
     """DOC-006: 사진 품질 판단. OCR 원문은 가림(6번) 전이라 저장하지 않는다."""
     from decimal import Decimal
 
     from starlette.concurrency import run_in_threadpool
 
-    from app.services.ocr import judge_quality, run_ocr
+    from app.services.ocr import judge_quality, run_ocr_file
 
     import logging
     import time
     t0 = time.perf_counter()
     try:
-        res = await run_in_threadpool(run_ocr, str(path))
+        res = await run_in_threadpool(run_ocr_file, str(path))
         logging.getLogger("uvicorn.error").warning("시간: 글자 읽기 %.1f초", time.perf_counter() - t0)
         v = judge_quality(res)
     except Exception:
@@ -172,7 +184,15 @@ async def assess_image_quality(document_id: uuid.UUID, path: Path) -> dict:
         from app.core import config
         from app.services.pii_mask import identity_fp
         fp = identity_fp(res.lines, config.SECRET_KEY)  # 가리기 전 글자로 지문만 만든다(해시만 저장)
-        masked, mask_counts = mask_lines(res.lines)
+        known = []
+        if user_id is not None:  # 회원 이름은 이름표를 잘못 읽어도 가린다(12/16 조정용 200명 시험에서 이름 26건이 남음)
+            try:
+                from tortoise import connections
+                u = await connections.get("default").execute_query_dict("SELECT name FROM users WHERE user_id = $1", [user_id])
+                known = [u[0]["name"]] if u and u[0].get("name") else []
+            except Exception:  # noqa: BLE001
+                known = []
+        masked, mask_counts = mask_lines(res.lines, known_names=known)
         if find_residual_pii("\n".join(masked)):
             error_code = "PII_RESIDUAL"
         else:

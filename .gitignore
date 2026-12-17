@@ -18,3 +18,7 @@ data/raw/
 data/pill_images/
 data/
 .DS_Store
+docs/ref/
+
+# 쉬운 약 설명 LoRA 학습 결과(로컬만)
+models/

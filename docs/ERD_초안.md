@@ -1,4 +1,4 @@
-# 안심약국 ERD
+# 안심약지기 - 복약이 ERD
 
 > 기준: `infra/db/schema.sql` (PostgreSQL 16 + pgvector + pg_trgm)
 > 261125 수정: 기획 검토 결정 반영 (그림의 컬럼 추가 + 5장 변경 사항). 근거 `docs/review/decision_log_261125.md`
@@ -67,7 +67,7 @@ erDiagram
     consent_logs {
         bigint consent_log_id PK
         bigint user_id FK
-        text consent_type "TERMS·PRIVACY·HEALTH_SENSITIVE·DOCUMENT_PROCESSING"
+        text consent_type "TERMS·PRIVACY·HEALTH_SENSITIVE·DOCUMENT_PROCESSING·AI_CROSS_BORDER(선택, 12/16)"
         text action "AGREE·WITHDRAW (UPDATE 금지)"
         text scope "USER·DOCUMENT (건별 동의)"
         uuid document_id FK "문서 단위 동의·철회, 문서 삭제 시 NULL"
@@ -509,3 +509,18 @@ erDiagram
 
 - 패치 이전에 올린 서류는 기본값 `PENDING`이라 열리지 않습니다(개발 데이터만 해당).
 - 다른 사람으로 판정된 서류는 `BLOCKED`로 남기지 않고 `fn_delete_document`로 지웁니다(삭제 기록은 `deletion_logs`).
+
+
+## 12/16 변경: AI 선택 동의와 약별 쉬운 설명 (patches/20261216_ai_optional.sql)
+
+| 표 | 변경 | 내용 | 요구사항 |
+|---|---|---|---|
+| consent_logs | 동의 종류 추가 | `AI_CROSS_BORDER`: [선택] AI 사용을 위한 국외 이전 동의. 서류마다 기록(scope=DOCUMENT). 기록이 없으면 서버는 AI를 부르지 않음 | USR-004 |
+| data_versions | 출처 추가 | `EASY_GENERATED`: 약별 쉬운 설명(공개 자료로 미리 생성) | DAT |
+| medicine_easy_texts | 신규 | 약(item_seq)마다 쓰임·먹는 법·주의, 만든 방법(LOCAL_MODEL·MFDS_EASY·CLASS_DICT), 근거 허가 문서 변경일, 검증 통과 여부. 회원·문서 정보 없음 | MED-006·MED-008 |
+
+```mermaid
+erDiagram
+    medicines ||--o| medicine_easy_texts : "item_seq"
+    data_versions ||--o{ medicine_easy_texts : "data_version_id"
+```

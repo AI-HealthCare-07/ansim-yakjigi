@@ -1,4 +1,4 @@
-# 안심약국 API 명세서
+# 안심약지기 - 복약이 API 명세서
 
 > 기준: 요구사항 정의서(261125), `infra/db/schema.sql`, `docs/ERD_초안.md`, `docs/wireframe_5screens_초안.md`, `docs/privacy_policy_draft.md`, `docs/review/decision_log_261125.md`
 > 261125 수정: 기획 검토 결정(D-01~D-24, F·S·W·PR·P 항목) 반영. 바뀐 엔드포인트는 **8장 변경 사항**이 각 절보다 우선합니다.
@@ -600,7 +600,7 @@
                 "ask_professional": [ {"text": "와파린과 쎄레브렉스를 함께 먹어도 되는지 확인해 주세요.", "refs": [4]} ] },
   "citations": [ { "ref_no": 1, "source_kind": "MEDICINE_TEXT", "source_title": "식약처 의약품 제품 허가정보 – 와파린정2밀리그램",
                    "quoted_text": "…", "base_date": "2026-11-20", "source_url": null } ],
-  "export_label": "[안심약국 · AI 작성] 이 내용은 생성형 AI가 공식 자료를 바탕으로 작성한 참고 정보입니다.",
+  "export_label": "[안심약지기 · AI 작성] 이 내용은 생성형 AI가 공식 자료를 바탕으로 작성한 참고 정보입니다.",
   "feedback": { "my_rating": null }, "is_stale": false }
 ```
 
@@ -780,7 +780,7 @@
 { "message_id": 510, "ai_generated": true,
   "visit_questions": [ "다른 병원에서 받은 혈압약도 먹고 있는데 지금 약과 함께 먹어도 괜찮은지 확인해 주세요.",
                        "와파린을 먹는 동안 피해야 할 약이나 음식이 있는지 알려 주세요." ],
-  "export_label": "[안심약국 · AI 작성] 이 내용은 생성형 AI가 공식 자료를 바탕으로 작성한 참고 정보입니다.",
+  "export_label": "[안심약지기 · AI 작성] 이 내용은 생성형 AI가 공식 자료를 바탕으로 작성한 참고 정보입니다.",
   "disclaimer": "이 내용은 …" }
 ```
 
@@ -972,7 +972,7 @@
 | G5 | `GET /guides/{id}/schedule` | 다름 | `GET·POST /documents/{id}/schedule` |
 | C1 | `POST /chat/sessions` | 구현 | 본문 `document_id`, `extra_item_seqs` |
 | C2 | `GET /chat/sessions/{id}/messages` | 예정 | |
-| C3 | `POST /chat/sessions/{id}/messages` | 구현 | 본문 `preset_code` 또는 `content`, `extra_item_seqs` |
+| C3 | `POST /chat/sessions/{id}/messages` | 구현 | 본문 `preset_code` 또는 `content`, `extra_item_seqs`, `ai`(기본 true. false이거나 동의 기록이 없으면 원문 답, 12/16 추가) |
 | C4~C6 | 방문 전 질문·대화방 삭제·답변 신고 | 예정 | |
 | S1 | `GET /data-versions` | 예정 | |
 
@@ -980,18 +980,18 @@
 
 | 메서드 | 경로 | 설명 | 요청 | 비고 |
 |---|---|---|---|---|
-| POST | `/documents/{document_id}/structure` | 올린 서류에서 약·병명·인적사항 지문을 구조화 | — | 업로드 뒤 호출 |
+| POST | `/documents/{document_id}/structure` | 올린 서류에서 약·병명·인적사항 지문을 구조화 | 쿼리 `ai`(기본 true) | 업로드 뒤 호출. `ai=0`이거나 이 서류에 AI 선택 동의 기록이 없으면 서버 안 규칙으로 정리(`structured_by: RULE`), 있으면 AI(`AI`). 12/16 추가 |
 | PATCH | `/documents/{document_id}/diagnoses` | 진단서 병명 수정 | `diagnoses[]`(최대 20개) | |
 | GET | `/documents/{document_id}/same-person/{other_id}` | 두 서류가 같은 사람인지 | — | `SAME`·`LIKELY`·`UNKNOWN`·`DIFFERENT`. 이름·생년 원문이 아니라 해시 지문만 비교 |
 | GET | `/documents/{document_id}/member-check` | 서류가 로그인 회원 본인 것인지 | — | `SAME`·`LIKELY`·`DIFFERENT`·`UNKNOWN`. 다른 사람이면 읽지 않고 서비스 대상 아님 안내 |
 | GET | `/documents/member-info` | 화면 위에 보여 줄 회원 정보 | — | `name`, `gender`, `gender_label`(남성·여성·확인 안 됨), `birth_year` |
 | POST | `/documents/{document_id}/items/{item_id}/reread` | [잘 모르겠어요] 전에 같은 사진을 한 번 더 읽음 | — | 자동 확인 규칙으로 찾으면 AUTO 확정(11/30 결정) |
-| GET·POST | `/documents/{document_id}/guide/easy` | 쉬운 약 설명(AI가 허가 원문을 약마다 3줄로 풀어 씀) | POST: `extra_item_seqs[]` | 근거 대조 실패 시 `available=false`. 남성 회원은 임신·수유 문장 제외 |
+| GET·POST | `/documents/{document_id}/guide/easy` | 쉬운 약 설명(AI가 허가 원문을 약마다 3줄로 풀어 씀) | POST: `extra_item_seqs[]`, 쿼리 `ai`(기본 true) | 근거 대조 실패 시 `available=false`. 남성 회원은 임신·수유 문장 제외 |
 | POST | `/documents/guide/dx-notes` | 서류 병명과 관련된 허가 문서 주의·금기 문장 | `item_seqs[]`, `diagnoses[]` | 원문 그대로, 판단 없음 |
 | POST | `/documents/guide/dx-match` | 서류 병명이 약의 허가 효능·효과에 있는지 | `item_seqs[]`, `diagnoses[]` | 적합 판단 없음, 근거 없으면 약사 확인 |
 
 ### 10-3. D1 업로드 변경 (`POST /documents`)
-- `multipart/form-data`: `file`, `doc_type`, `consent_document_processing`, `consent_health_sensitive`.
+- `multipart/form-data`: `file`, `doc_type`, `consent_document_processing`, `consent_health_sensitive`, `consent_ai`(선택, 기본 false. true면 consent_logs에 `AI_CROSS_BORDER` 기록, 12/16 추가).
 - 진단서·진료기록은 **사진(JPG·PNG)과 PDF 모두** 올릴 수 있습니다. PDF는 직접 파싱(`A_PDF_PARSE`), 사진은 OCR(`B_OCR`)로 처리하고, 진료기록의 사진 업로드 거부(`PDF_REQUIRED`)는 없앴습니다.
 - 화면에서는 "진단서·진료내역(사진 또는 PDF)" 한 종류로 선택하고, 내부 `doc_type`은 PDF면 `MEDICAL_RECORD_PDF`, 사진이면 `OTHER`로 보냅니다.
 
@@ -1006,7 +1006,7 @@
 | 4 | ◆ 사전승인 | 승인을 따로 확인할 수 있는 약(`approval_check_drugs`) | 연한 파랑(#E3F2FD) |
 | 5 | ◈ 병명 확인 | 서류 병명과 약 효능 연결(`dx-match`) | 연노랑(#FFF9D6) |
 | — | 참고용(회색) | 해당하지 않는 항목(남성 회원의 임부 금기 등) | 회색 |
-| — | 복약 상담 답변 | 챗봇 답변 카드("안심약국 답변", `✔ 새 답변` 배지 8초) | 연한 민트(#F0FBF7) |
+| — | 복약 상담 답변 | 챗봇 답변 카드("안심약지기 답변", `✔ 새 답변` 배지 8초) | 연한 민트(#F0FBF7) |
 
 ### 10-5. 오류 응답
 설계 0-3의 코드를 따릅니다. 챗봇은 대화방·문서를 못 찾으면 404 `NOT_FOUND`를 돌려줍니다.
@@ -1032,3 +1032,26 @@
 
 본인 확인 상태(`documents.owner_check`)
 `PENDING`(확인 전) / `BLOCKED`(막힘, 보통 바로 삭제) / `CONFIRMED_AUTO`(자동 통과, 예약) / `CONFIRMED_SELF`("본인 서류예요" 직접 확인)
+
+## 12. 12/17 코드 대조 (동결 전, 이 장이 앞 장보다 우선)
+
+코드의 엔드포인트 35개를 이 명세와 맞춰 보았다. 명세에 없던 4개와 12/16 응답 변경을 적는다.
+
+| 방식 | 경로 | 용도 | 입력 | 비고 |
+|---|---|---|---|---|
+| GET | `/documents/{document_id}/same-rx/{other_id}` | 두 서류가 같은 처방의 서류인지 판단 | 쿼리 `seqs`(쉼표로 이은 품목기준코드, 최대 20개) | 응답 `verdict`(SAME·DIFFERENT·UNKNOWN), `rx_seqs`(넘긴 약 중 전문의약품). 처방일만 비교하고 서류 내용은 돌려주지 않음. 본인 서류가 아니면 404. 12/15 추가 |
+| POST | `/auth/verify/start` | 본인확인 **시연**(휴대폰·아이핀 흉내) 시작 | `method`, `phone` | 운영(prod)에서는 꺼짐(`VERIFY_DISABLED`, 404). 실제 본인확인 기관과 연결되지 않음 |
+| POST | `/auth/verify/confirm` | 본인확인 시연 확인 | `verify_id`, `code`, `approve`, `ipin_id`, `ipin_password` | 시연 전용. 운영에서는 꺼짐 |
+| GET | `/auth/verify/mode` | 본인확인 시연이 켜져 있는지 | — | 응답 `{"demo": true/false}` |
+
+### 12-1. 쉬운 약 설명 응답 (`/documents/{id}/guide/easy`, 12/16 변경)
+- AI 서비스 이용 동의가 없거나 `ai=0`이면 AI를 부르지 않고 다음 순서로 채운다: ① `medicine_easy_texts`(검증 통과분) ② 식약처 e약은요 원문 앞부분 ③ 둘 다 없으면 항목에서 뺀다.
+- 응답 필드: `available`, `items[]`(`item_seq`, `item_name`, `use`, `how`, `caution`, `source`=LOCAL_MODEL·MFDS_EASY 등), `ai_declined`, `ai_generated`, `lead`(본문 한 줄: 이 약들에 쉬운 설명이 있는지), `note`(작은 글씨: 출처·확인 안내), `ai_option`(작은 글씨: 설명이 없는 약이 있을 때만 AI 서비스 이용 동의 안내).
+- "쉬운 설명을 받을 수 없다"고 단정하지 않는다. 약마다 설명이 있는지만 알린다.
+
+### 12-2. 서류 구조화 (`/documents/{id}/structure`)
+- AI 미동의: 서버 안 규칙(`rule_structuring.py`)으로 약 이름·1회량·횟수·일수를 읽고, 약 DB와 맞는 줄만 약으로 인정한다(`gate_rule_drugs`). 약봉투 한 줄 형식("1회1정·하루1번·30일분")과 처방전 표 순서 짝짓기 포함.
+- 어느 경로든 가린 글자만 쓴다. 가리는 항목: 이름·주민번호·주소·전화, 병원·의원·센터·재단·대학 이름, 의사 이름·직함, 회원 본인 이름.
+
+### 12-3. 접속 주소
+- `https://ansimyakjigi.com/` → `/app`으로 302 이동(12/16). `/api/docs` 등 문서 주소는 운영에서 404.

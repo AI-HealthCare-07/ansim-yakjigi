@@ -42,7 +42,7 @@ UNAVAILABLE = "확인할 수 없어요"
 EMERGENCY_NOTICE = "숨쉬기 힘들거나 얼굴·입술·목이 붓거나 온몸에 두드러기가 나면 바로 119에 전화하거나 가까운 응급실로 가세요."
 DISCLAIMER = ("이 내용은 식약처·건강보험심사평가원 자료를 그대로 모아 보여 드리는 참고 정보예요. 진단이나 처방을 대신하지 않으며, "
               "약을 끊거나 양을 바꾸는 일은 반드시 의사·약사와 상의하세요.")
-SERVICE_SCOPE = "안심약국은 올려 주신 처방의 약만 살펴봐요. 다른 약은 병원·약국에서 함께 확인해 주세요. 진단이나 처방, 약사의 복약지도를 대신하지 않아요."
+SERVICE_SCOPE = "복약이는 올려 주신 처방의 약만 살펴봐요. 다른 약은 병원·약국에서 함께 확인해 주세요. 진단이나 처방, 약사의 복약지도를 대신하지 않아요."
 OFF_LABEL_NOTE = "처방 이유가 궁금하면 의사·약사에게 물어보세요. 임의로 끊지 마세요."
 CHECK_SCOPE_NOTES = [
     "올려 주신 처방의 약끼리만 확인했어요. 다른 병원 약이나 사서 드시는 약이 있으면 약사에게 함께 보여주세요.",
@@ -62,19 +62,20 @@ TYPE_LABELS = {
 TYPE_ORDER = tuple(TYPE_LABELS)
 DUR_LABELS = {  # 와이어프레임 DurBadge 라벨. DB(dur_api_items.dur_type)에는 한글 유형명이 들어 있다. 모르는 유형은 '주의 항목'
     "병용금기": "함께 복용 금기", "임부금기": "임부 금기", "노인주의": "고령자 주의", "특정연령대금기": "연령 주의",
-    "용량주의": "용량 주의", "투여기간주의": "먹는 기간 주의", "효능군중복": "같은 효능 약 중복", "분할주의": "나누거나 부수면 안 되는 약",
+    "용량주의": "용량 주의", "투여기간주의": "먹는 기간 주의", "효능군중복": "같은 효능 약 겹침 주의", "분할주의": "나누거나 부수면 안 되는 약",
     "CONCOMITANT": "함께 복용 금기", "PREGNANCY": "임부 금기", "ELDERLY": "고령자 주의", "AGE": "연령 주의",
-    "DOSE": "용량 주의", "PERIOD": "먹는 기간 주의", "DUPLICATE": "같은 효능 약 중복", "SPLIT": "나누거나 부수면 안 되는 약",
+    "DOSE": "용량 주의", "PERIOD": "먹는 기간 주의", "DUPLICATE": "같은 효능 약 겹침 주의", "SPLIT": "나누거나 부수면 안 되는 약",
 }
-ANTICANCER_NOTE = ("항암제는 함께 쓰는 약의 조합(병용 요법)에 건강보험 승인·공고 절차가 따로 있어요. 어떤 병용에 승인이 필요한지 이 서비스는 확인하지 못해요. "
-                   "'함께 먹으면 안 되는 조합이 없다'는 결과가 병용해도 된다는 뜻이 아니니, 담당 의사·약사에게 승인 절차를 먼저 확인하세요.")  # 약사 확인 대상
+ANTICANCER_NOTE = ("항암제는 허가 범위나 함께 쓰는 약의 조합(병용 요법)에 따라 승인 절차가 따로 있을 수 있어요. "
+                   "이 서비스는 승인과 설명·동의를 받았는지 확인하지 못해요. "
+                   "'함께 먹으면 안 되는 조합이 없다'는 결과가 병용해도 된다는 뜻은 아니니, 담당 의사·약사에게 확인하세요. 임의로 끊지 마세요.")  # 약사 확인 대상. 급여·비용 문구는 쓰지 않는다(12/15 결정)
 
 
 RARE_NOTE = ("희귀의약품으로 지정된 약이에요. 사용·건강보험 적용 기준이 일반 약과 다를 수 있고, 함께 쓰는 약에 따로 확인할 것이 있을 수 있어요. "
              "이 서비스는 그 기준을 확인하지 못하니 의사·약사에게 확인하세요.")  # 약사 확인 대상
 
 
-from app.services.approval import CATEGORY_LABEL, approval_notes  # noqa: E402
+from app.services import approval_status  # noqa: E402
 
 
 def is_anticancer(class_no, class_name, atc_code=None) -> bool:
@@ -148,7 +149,8 @@ def _fmt_date(s) -> str | None:
 
 
 def assemble_guide(items: list[dict], pairs: list[dict], skipped: list[dict] | None = None,
-                   other_meds: str | None = None, dups: list[dict] | None = None) -> dict:
+                   other_meds: str | None = None, dups: list[dict] | None = None,
+                   approval_dx: tuple[bool, dict] | None = None) -> dict:
     """items: [{item_id, drug_name, item_seq, item_name, entp_name, ee, ud, storage, change_date,
                 warnings:[{warning_type, article_title, sentence, is_emergency, life_flags}],
                 dur_items:[{dur_type, prohbt_content, remark, notification_date}], status:{...}|None}]
@@ -240,8 +242,8 @@ def assemble_guide(items: list[dict], pairs: list[dict], skipped: list[dict] | N
         if d.get("kind") == "SAMEDRUG":  # 같은 약이 서로 다른 서류(또는 직접 추가)에 또 올라 있음 = 중복 처방 확인(하나로 합치지 않는다)
             n1 = PAREN_RE_G.sub("", name_of.get(d["seqs"][0], "")).strip()
             if n1:
-                out_dups.append({"drugs": [n1], "text": "같은 약이 서로 다른 서류(또는 직접 추가)에 또 올라 있어요. 중복 처방일 수 있어요.", "source": "올려 주신 서류"})
-                ask.append({"question": f"{n1}{_josa(n1, '이', '가')} 서로 다른 처방에 함께 올라 있어요. 같은 약이 중복 처방된 것인지 알려 주세요.",
+                out_dups.append({"drugs": [n1], "text": "같은 약이 서로 다른 서류(또는 직접 추가)에 또 올라 있어요. 같은 처방의 서류인지 확인하지 못해서 중복 처방일 수 있다고 표시했어요.", "source": "올려 주신 서류"})
+                ask.append({"question": f"{n1}{_josa(n1, '이', '가')} 서로 다른 처방에 함께 올라 있어요. 같은 약이 중복 처방된 것은 아닌지 의사·약사에게 확인해 주세요.",
                             "reason": "올려 주신 서류에서 같은 약이 두 번 확인됐어요.", "level": "DUP"})
             continue
         nm = [PAREN_RE_G.sub("", name_of[q]).strip() for q in d["seqs"] if q in name_of]
@@ -256,17 +258,10 @@ def assemble_guide(items: list[dict], pairs: list[dict], skipped: list[dict] | N
     for sk in skipped or []:
         ask.append({"question": f"{sk['drug_name']}은 어떤 약인가요?", "reason": sk["reason"] + "."
                     if not sk["reason"].endswith(("요", ".")) else sk["reason"]})
-    anti = [it["item_name"] for it in out_items if it.get("anticancer")]
-    if anti:
-        ask.insert(0, {"question": f"{', '.join(anti)}과 함께 쓰는 약의 조합이 건강보험심사평가원 기준에서 인정되는 병용요법인지 알려 주세요.",
-                       "reason": "항암제의 병용 요법은 건강보험 승인 기준이 따로 있어서 이 서비스로는 확인할 수 없어요.", "level": "APR"})
-    rare = [it["item_name"] for it in out_items if it.get("rare")]
-    if rare:
-        ask.insert(0, {"question": f"{', '.join(rare)}은 희귀의약품이라고 들었어요. 함께 쓰는 약이나 건강보험 적용에서 따로 확인할 것이 있나요?",
-                       "reason": "희귀의약품은 사용·보험 적용 기준이 따로 있을 수 있어서 이 서비스로는 확인할 수 없어요.", "level": "APR"})
-    for n in approval_notes(out_items):
-        ask.insert(0, {"question": f"{', '.join(n['drugs'])}: {CATEGORY_LABEL[n['category']]} 관련 승인·적용 기준을 확인해 주세요.",
-                       "reason": "건강보험 승인·적용 기준이 따로 있을 수 있어서 이 서비스로는 확인할 수 없어요.", "level": "APR"})
+    has_dx, cover = approval_dx if approval_dx else (False, {})  # 병명 정보가 없으면 '병명 확인 못함' 단계로 안내
+    apr = approval_status.build(out_items, has_dx, cover)
+    for k, a_ in enumerate(apr["ask"]):
+        ask.insert(k, a_)
     ask.append({"question": "처방받은 이유와 먹는 기간을 알려 주세요.",
                 "reason": "처방 이유·끊기·양 조절은 의사·약사가 판단할 내용이에요."})
     if other_meds != "no":
@@ -275,7 +270,7 @@ def assemble_guide(items: list[dict], pairs: list[dict], skipped: list[dict] | N
                               + "처방에 없는 약은 여기서 알 수 없고, 영양제는 식약처 자료에 없어 살펴볼 수 없어요."})
     ask.sort(key=lambda a: {"BAN": 0, "DUP": 1, "APR": 2}.get(a.get("level"), 3))  # 금기 → 중복 → 승인 확인 → 나머지
     return {
-        "approval_notes": approval_notes(out_items), "anticancer_note": ANTICANCER_NOTE if anti else None, "rare_note": RARE_NOTE if rare else None,
+        "approval_notes": apr["notes"], "approval_banner": apr["banner"], "approval_alert_names": apr["alert_names"], "anticancer_note": None, "rare_note": None,
         "ai_generated": False, "generated_by": "RULE",
         "emergency_notice": EMERGENCY_NOTICE, "disclaimer": DISCLAIMER, "service_scope": SERVICE_SCOPE,
         "off_label_note": OFF_LABEL_NOTE, "check_scope_notes": CHECK_SCOPE_NOTES,
