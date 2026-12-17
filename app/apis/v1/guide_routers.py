@@ -304,12 +304,14 @@ SELECT efficacy AS e, usage AS u, caution AS c, generator FROM medicine_easy_tex
 """
 
 
-# AI 미동의여도 쉬운 설명이 나오는 약이 있다(e약은요, 미리 만들어 검증한 설명). "못 받는다"고 단정하지 않고 약마다의 사실만 알린다(12/16).
-NOAI_LEAD_NONE = ("올리신 약은 아직 쉬운 약 설명이 준비되지 않았어요. "
-                  "AI 서비스 이용 동의를 하지 않아도 식약처 쉬운 설명(e약은요)이나 미리 만들어 검증한 설명이 있는 약은 여기에 보여 드려요.")
-NOAI_LEAD_SOME = ("AI 서비스 이용 동의 없이 볼 수 있는 쉬운 약 설명을 보여 드려요. "
-                  "식약처 쉬운 설명(e약은요) 원문이나 미리 만들어 검증한 설명이에요.")
-NOAI_AI_OPTION = "설명이 없는 약도 바로 쉬운 말로 받아 보시려면 서류를 올릴 때 [선택] AI 서비스 이용 동의에 체크해 주세요."
+# AI 미동의여도 쉬운 설명이 나오는 약이 있다(e약은요, 미리 만들어 검증한 설명). "못 받는다"고 단정하지 않고
+# 이 약에 설명이 있는지라는 사실만 본문에 쓴다. 서비스·동의 안내는 작은 글씨(ai_option)로 따로 준다(12/16 DESIGN).
+NOAI_LEAD_SOME = "AI 서비스 이용 동의 없이 볼 수 있는 쉬운 약 설명(식약처 e약은요 원문, 미리 만들어 검증한 설명)이에요."
+NOAI_AI_OPTION = "설명이 없는 약도 쉬운 말로 받아 보시려면 서류를 올릴 때 [선택] AI 서비스 이용 동의에 체크해 주세요."
+
+
+def _noai_lead_none(missing: int) -> str:
+    return f"올리신 약 {missing}개는 아직 쉬운 약 설명이 없어요(주로 전문의약품이에요)."
 
 
 def _first(text: str | None, n: int = 2, limit: int = 300) -> str:
@@ -348,15 +350,15 @@ async def _easy_without_ai(conn, rows: list[dict]) -> dict:
             missing += 1
     note = ("AI 없이 식약처 'e약은요'(일반인용 의약품 설명) 원문 일부를 그대로 보여 드려요."
             + (" 일부 약은 공개 자료로 미리 만들어 검증한 설명이에요." if pre_used else "")
-            + (f" 쉬운 설명 자료가 없는 약 {missing}개(주로 전문의약품)는 아래 ② 의약품 허가 정보 원문을 확인해 주세요." if missing else "")
+            + (f" 쉬운 설명이 아직 없는 약 {missing}개(주로 전문의약품)는 아래 ② 의약품 허가 정보 원문을 확인해 주세요." if missing else "")
             + " 정확한 복용은 처방과 약사 안내를 따르세요.")
+    base = {"ai_declined": True, "ai_generated": False, "ai_option": NOAI_AI_OPTION if missing else ""}
     if not items:
-        note = (f"올린 약 {missing}개는 식약처 쉬운 설명(e약은요)이 없는 약(주로 전문의약품)이에요. 아래 ② 의약품 허가 정보의 원문을 확인하고, 궁금한 점은 약사에게 물어보세요."
-                if missing else AI_DECLINED_NOTE)
-        return {"available": False, "ai_declined": True, "ai_generated": False, "items": [], "lead": NOAI_LEAD_NONE,
-                "note": f"{note} {NOAI_AI_OPTION}" if missing else note}
-    note += f" {NOAI_AI_OPTION}" if missing else ""
-    return {"available": True, "ai_declined": True, "ai_generated": False, "items": items, "lead": NOAI_LEAD_SOME, "note": note}
+        if not missing:
+            return {**base, "available": False, "items": [], "lead": "", "note": AI_DECLINED_NOTE}
+        return {**base, "available": False, "items": [], "lead": _noai_lead_none(missing),
+                "note": "아래 ② 의약품 허가 정보 원문을 확인하고, 궁금한 점은 약사에게 물어보세요."}
+    return {**base, "available": True, "items": items, "lead": NOAI_LEAD_SOME, "note": note}
 
 
 @guide_router.get("/{document_id}/schedule")
