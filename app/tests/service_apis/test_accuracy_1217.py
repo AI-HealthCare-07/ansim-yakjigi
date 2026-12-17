@@ -90,3 +90,9 @@ def test_dx_specific_names_from_certificate():
     assert efficacy_sentences(z, core_terms({"name": "기타 계절알레르기비염"}))
     l = "1) 원발성 고콜레스테롤혈증(이형접합 가족형 및 비가족형) 환자의 식이요법의 보조제"
     assert efficacy_sentences(l, core_terms({"name": "순수 고콜레스테롤혈증"}))
+
+
+def test_noai_first_keeps_decimal():
+    from app.apis.v1.guide_routers import _first
+
+    assert _first("1회 0.5 mg을 먹습니다.이 약은 두통에 씁니다. 술은 피하세요.", 2) == "1회 0.5 mg을 먹습니다. 이 약은 두통에 씁니다."
