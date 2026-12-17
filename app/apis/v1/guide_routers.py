@@ -242,14 +242,14 @@ async def _build_easy(uid: int, document_id: uuid.UUID, extra_seqs: list[str], a
     if not doc:
         return JSONResponse(status_code=404, content={"error_code": "NOT_FOUND", "message": "문서를 찾을 수 없어요."})
     rows = await conn.execute_query_dict(
-        "SELECT matched_item_seq::text AS item_seq, drug_name, timing_text FROM document_items "
+        "SELECT matched_item_seq::text AS item_seq, drug_name, timing_text, dose_per_time, dose_unit, times_per_day, total_days FROM document_items "
         "WHERE document_id = $1 AND matched_item_seq IS NOT NULL AND coalesce(ai_excluded, false) = false ORDER BY line_no",
         [document_id])
     rows = list(rows)
     have = {r["item_seq"] for r in rows}
     rows += [{"item_seq": q, "drug_name": None, "timing_text": None} for q in await _extra_seqs(conn, extra_seqs, have)]
     if not ai:  # AI 미동의: 미리 만든(검증된) 설명이나 식약처 e약은요 원문을 그대로 보여 준다(12/16 E)
-        return await _easy_without_ai(conn, rows)
+        return _with_rx(await _easy_without_ai(conn, rows), rows)
     try:
         u = await conn.execute_query_dict("SELECT gender FROM users WHERE user_id = $1", [uid])
         male = bool(u) and str(u[0]["gender"] or "").upper() in ("M", "MALE")
@@ -300,7 +300,36 @@ async def _build_easy(uid: int, document_id: uuid.UUID, extra_seqs: list[str], a
         note += " AI 설명이 검사를 통과하지 못한 약은 식약처 e약은요 원문(또는 미리 만들어 검증한 설명)을 보여 드려요."
     if len(items) < len(drugs):
         note += f" 쉬운 설명이 없는 약 {len(drugs) - len(items)}개는 ② 의약품 허가 정보 원문을 확인해 주세요."
-    return {"available": True, "ai_generated": bool(res), "items": items, "note": note + " 정확한 복용은 처방과 약사 안내를 따르세요."}
+    return _with_rx({"available": True, "ai_generated": bool(res), "items": items, "note": note + " 정확한 복용은 처방과 약사 안내를 따르세요."}, rows)
+
+
+def _num_txt(v) -> str:
+    f = float(v)
+    return "반" if f == 0.5 else (str(int(f)) if f.is_integer() else str(f))
+
+
+def rx_text(r: dict) -> str | None:
+    """서류에서 읽고 이용자가 확인한 처방 용법 한 줄. 세 칸이 다 없으면 None(지어내지 않는다)."""
+    parts = []
+    if r.get("dose_per_time"):
+        parts.append(f"1회 {_num_txt(r['dose_per_time'])}{r.get('dose_unit') or ''}")
+    if r.get("times_per_day"):
+        parts.append(f"하루 {int(r['times_per_day'])}번")
+    if r.get("total_days"):
+        parts.append(f"{int(r['total_days'])}일")
+    timing = (r.get("timing_text") or "").strip()
+    if timing:
+        parts.append(timing)
+    return ", ".join(parts) if parts else None
+
+
+def _with_rx(out: dict, rows: list[dict]) -> dict:
+    """쉬운 설명의 '먹는 법'은 약 상자의 일반 설명이라, 처방받은 용법을 그 위에 먼저 붙인다(12/17)."""
+    rx = {r["item_seq"]: t for r in rows if (t := rx_text(r))}
+    for it in out.get("items") or []:
+        if it.get("item_seq") in rx:
+            it["rx"] = rx[it["item_seq"]]
+    return out
 
 
 _TAG = re.compile(r"<[^>]+>")

@@ -54,3 +54,19 @@ def test_single_drug_ai_call_uses_number_one(monkeypatch):
     easy_words._GUIDE_ONE_CACHE.clear()
     out = asyncio.run(easy_words.simplify_guide([{"n": 2, "name": "지르텍정", "efficacy": "비염"}]))
     assert seen == [1] and out == {2: {"use": "u", "how": "h", "caution": "c"}}
+
+
+def test_elderly_item_emphasized_when_it_applies():
+    items = [{"item_seq": "1", "dur_items": [{"type": "노인주의", "label": "고령자 주의"}]}]
+    adjust(items, [], "F", 69)
+    d = items[0]["dur_items"][0]
+    assert d.get("applies") and "69세" in d["apply_note"] and not d.get("muted")
+
+
+def test_prescribed_dose_line_from_document_only():
+    from app.apis.v1.guide_routers import _with_rx, rx_text
+    assert rx_text({"dose_per_time": 1, "dose_unit": "정", "times_per_day": 3, "total_days": 5, "timing_text": "식후 30분"}) == "1회 1정, 하루 3번, 5일, 식후 30분"
+    assert rx_text({"dose_per_time": 0.5, "dose_unit": "정"}) == "1회 반정"
+    assert rx_text({}) is None  # 읽은 값이 없으면 만들지 않는다
+    out = _with_rx({"items": [{"item_seq": "1"}, {"item_seq": "2"}]}, [{"item_seq": "1", "times_per_day": 2}])
+    assert out["items"][0]["rx"] == "하루 2번" and "rx" not in out["items"][1]
