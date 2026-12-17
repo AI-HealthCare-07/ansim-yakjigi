@@ -97,6 +97,9 @@ def _diagnoses(lines: list[str]) -> list[Diagnosis]:
     for i, ln in enumerate(lines):
         ln = re.sub(r"\[([1l|])(\d{2}(?:\.\d{1,3})?)\]", r"[I\2]", ln)  # OCR이 I를 1로 읽은 경우
         ln = re.sub(r"\[0(\d{2}(?:\.\d{1,3})?)\]", r"[O\1]", ln)
+        if DX_KEY.search(ln) and KCD_RE.search(ln):  # "질병분류기호J00,110": 다른 코드와 쉼표로 이어진 110은 I10(OCR이 I를 1로 읽음, 12/17)
+            ln = re.sub(r"(?<=[,\s])[1lI|](\d{2}(?:\.\d{1,3})?)(?=\s*(?:,|$))", r"I\1", ln)
+            ln = re.sub(r"(?<=[,\s])0(\d{2}(?:\.\d{1,3})?)(?=\s*(?:,|$))", r"O\1", ln)
         if i > 0 and re.search(r"상병\s*코드|분류\s*기호", lines[i - 1]):  # 칸 아래 줄에 코드만 있을 때: "110" -> I10
             ln = re.sub(r"^\s*[1lI|](\d{2}(?:\.\d{1,3})?)\s*$", r"I\1", ln)
             ln = re.sub(r"^\s*0(\d{2}(?:\.\d{1,3})?)\s*$", r"O\1", ln)

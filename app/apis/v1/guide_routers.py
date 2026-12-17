@@ -170,24 +170,25 @@ async def _build_guide(uid: int, document_id: uuid.UUID, other_meds: str | None,
     if len(seqs) >= 2:
         pairs = await conn.execute_query_dict(SQL_PAIRS, [seqs])
     dxs = _dx_list(doc[0].get("diagnoses")) + [d for d in (extra_dx or [])[:20] if isinstance(d, dict)]
-    out = {"document_id": str(document_id), **assemble_guide(items, pairs, skipped, other_meds if other_meds in ("yes", "no", "later") else None, (await load_dups(conn, seqs)) + [{"kind": "SAMEDRUG", "seqs": [q], "label": None} for q in same_rx], approval_dx=(bool(dxs), dx_cover(items, dxs)))}
+    dups = (await load_dups(conn, seqs)) + [{"kind": "SAMEDRUG", "seqs": [q], "label": None} for q in same_rx]
+    out = {"document_id": str(document_id), **assemble_guide(items, pairs, skipped, other_meds if other_meds in ("yes", "no", "later") else None, dups, approval_dx=(bool(dxs), dx_cover(items, dxs)))}
     # 회원 성별이 남성(M)으로 등록돼 있으면 임부 금기 항목은 지우지 않고 회색(muted)으로 표시한다. 성별이 비어 있거나 여성이면 그대로 둔다.
     try:
-        u = await conn.execute_query_dict("SELECT gender FROM users WHERE user_id = $1", [uid])
+        u = await conn.execute_query_dict("SELECT gender, birth_year FROM users WHERE user_id = $1", [uid])
         sex = (u[0]["gender"] if u else None)
+        by = (u[0].get("birth_year") if u else None)
     except Exception:  # noqa: BLE001
-        sex = None
+        sex, by = None, None
     out["member_sex"] = sex
     from app.services.sex_alert import sex_alerts
     out["sex_alerts"] = sex_alerts(out.get("items", []), sex)
     for a in out["sex_alerts"]:
         out.setdefault("ask_professional", []).insert(0, {"question": f"{a['item_name']}: 여성에게 사용하지 않는 약으로 알려져 있어요. 처방이 맞는지 확인해 주세요.",
                                                           "reason": "식약처 금기 정보에 여성에게 사용할 수 없다고 올라 있어요.", "level": "BAN"})
-    if str(sex or "").upper() in ("M", "MALE"):
-        for it in out.get("items", []):
-            for d in it.get("dur_items", []):
-                if d.get("type") in ("임부금기", "PREGNANCY"):
-                    d["muted"] = True
+    from datetime import date
+
+    from app.services.dur_relevance import adjust
+    adjust(out.get("items", []), dups, sex, (date.today().year - int(by)) if by else None)  # 12/17: 겹침·나이·성별에 맞지 않는 DUR 표시 정리
     return out
 
 
@@ -285,11 +286,21 @@ async def _build_easy(uid: int, document_id: uuid.UUID, extra_seqs: list[str], a
         if res:
             _EASY_CACHE[key] = res
     easy_words.log.warning("시간: 쉬운 약 설명 %.1f초 (%s/%s개) 남성=%s", time.perf_counter() - t0, len(res or {}), len(drugs), male)
-    if not res:
+    res = res or {}
+    items = [{"item_seq": d["item_seq"], "item_name": d["name"], **res[d["n"]], "source": "AI"} for d in drugs if d["n"] in res]
+    # AI 글이 검사를 통과하지 못한 약은 AI 없는 경로(미리 만든 설명 → e약은요 원문)로 채운다(12/17: AI가 실패하면 아무것도 안 나오던 문제)
+    failed = {d["item_seq"] for d in drugs if d["n"] not in res}
+    fb = await _easy_without_ai(conn, [r for r in rows if r["item_seq"] in failed]) if failed else {"items": []}
+    order = {d["item_seq"]: d["n"] for d in drugs}
+    items = sorted(items + fb.get("items", []), key=lambda x: order.get(x["item_seq"], 99))
+    if not items:
         return {"available": False, "items": [], "note": "쉬운 설명을 만들지 못했어요. 아래 허가 정보 원문을 확인해 주세요."}
-    items = [{"item_seq": d["item_seq"], "item_name": d["name"], **res[d["n"]]} for d in drugs if d["n"] in res]
-    return {"available": True, "ai_generated": True, "items": items,
-            "note": "공식 자료(식약처 허가 문서)를 근거로 AI가 쉬운 말로 옮겼어요. 원문은 아래 ② 의약품 허가 정보에서 확인하세요. 정확한 복용은 처방과 약사 안내를 따르세요."}
+    note = "공식 자료(식약처 허가 문서)를 근거로 AI가 쉬운 말로 옮겼어요. 원문은 아래 ② 의약품 허가 정보에서 확인하세요."
+    if fb.get("items"):
+        note += " AI 설명이 검사를 통과하지 못한 약은 식약처 e약은요 원문(또는 미리 만들어 검증한 설명)을 보여 드려요."
+    if len(items) < len(drugs):
+        note += f" 쉬운 설명이 없는 약 {len(drugs) - len(items)}개는 ② 의약품 허가 정보 원문을 확인해 주세요."
+    return {"available": True, "ai_generated": bool(res), "items": items, "note": note + " 정확한 복용은 처방과 약사 안내를 따르세요."}
 
 
 _TAG = re.compile(r"<[^>]+>")

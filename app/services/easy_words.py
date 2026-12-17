@@ -180,9 +180,9 @@ async def simplify_guide(drugs: list[dict]) -> dict[int, dict] | None:
         hit = _GUIDE_ONE_CACHE.get(key)
         if hit is not None:
             return d["n"], hit
-        async with sem:
-            r = await _simplify_batch([d])
-        row = (r or {}).get(d["n"])
+        async with sem:  # 약 하나만 보내므로 번호를 1로 맞춘다(AI는 약이 하나면 1번으로 답한다. 12/17 지르텍 0/1 통과 원인)
+            r = await _simplify_batch([{**d, "n": 1}])
+        row = (r or {}).get(1)
         if row:
             _GUIDE_ONE_CACHE[key] = row
         return d["n"], row
