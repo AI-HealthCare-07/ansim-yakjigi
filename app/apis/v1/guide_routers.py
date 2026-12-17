@@ -355,7 +355,7 @@ def _noai_lead_none(missing: int) -> str:
 def _first(text: str | None, n: int = 2, limit: int = 300) -> str:
     """원문 앞 문장 n개를 그대로 가져온다(고쳐 쓰지 않는다). 너무 길면 자른다."""
     t = re.sub(r"\s+", " ", _TAG.sub(" ", text or "")).strip()
-    sents = re.findall(r"[^.!?。]+[.!?。]?", t)
+    sents = [x for x in re.split(r"(?<=[.!?。])(?!\d)\s*", t) if x.strip()]  # 0.5 mg 같은 소수점에서는 나누지 않는다(12/17)
     out = " ".join(x.strip() for x in sents[:n]).strip()
     return _clip(out, limit) if out else ""
 
