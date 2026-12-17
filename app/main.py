@@ -67,7 +67,8 @@ async def warm_embedding_model():
 @app.get("/app", include_in_schema=False)
 async def review_page():
     """확인·수정 화면(시연용 한 장)."""
-    return FileResponse(Path(__file__).parent / "static" / "review.html")
+    return FileResponse(Path(__file__).parent / "static" / "review.html",
+                        headers={"Cache-Control": "no-cache"})  # 배포 뒤 옛 화면이 브라우저에 남지 않게(12/17)
 
 
 def _safe_errors(errors):
