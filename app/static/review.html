@@ -403,6 +403,27 @@ const MAX_EXTRA=20;
 const aiKey=x=>"ansim_ai_"+x;function setAI(x,on){try{sessionStorage.setItem(aiKey(x),on?"1":"0")}catch(e){}}
 function AIOK(){try{return sessionStorage.getItem(aiKey(DOC))==="1"}catch(e){return false}}
 const aiQ=()=>AIOK()?"":"?ai=0";
+// 안내서·복약상담 중에 AI 사용을 켜거나 끈다(12/17). 동의 문구는 첫 화면의 [선택] 동의와 같은 것을 그대로 보여 준다.
+function aiBar(){const on=AIOK();
+  return `<div class="sent aibar nohl" style="border-left-color:var(--line,#cfe3dd)"><b>AI 서비스 이용</b> <span class="tag${on?"":" plain"}">${on?"사용 중":"사용 안 함"}</span>
+  <button class="btn sub aitog" type="button" style="margin-left:6px">${on?"AI 안내 그만 받기":"AI 안내 받기"}</button>
+  <div class="fine">${on?"쉬운 약 설명과 상담 답을 AI가 쉬운 말로 옮겨요. 그만 받으면 식약처 원문으로 안내해요.":"지금은 AI 없이 식약처 원문으로 안내해요. 원하면 언제든 AI 안내로 바꿀 수 있어요."}</div><div class="aiform"></div></div>`}
+async function setAiChoice(on){
+  const r=await j(API+`/documents/${DOC}/ai-consent`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({agree:on})});
+  setAI(DOC,!!r.ai);
+  if(!$("#gd").classList.contains("hide"))await openGuide();else if(!$("#chat").classList.contains("hide"))await openChat();
+}
+document.addEventListener("click",async e=>{
+  const t=e.target.closest(".aitog");if(!t)return;
+  const bar=t.closest(".aibar"),form=bar.querySelector(".aiform");
+  if(AIOK()){t.disabled=true;try{await setAiChoice(false)}catch(err){t.disabled=false;alert("바꾸지 못했어요. 잠시 뒤 다시 해 주세요.")}return}
+  const lab=$("#cai")&&$("#cai").closest("label"),dl=lab&&lab.nextElementSibling,det=dl&&dl.nextElementSibling;
+  form.innerHTML=`<label><input type="checkbox" class="aiagree"> [선택] AI 서비스 이용 동의(국외 이전)</label>${dl?dl.outerHTML:""}${det&&det.tagName==="DETAILS"?det.outerHTML:""}
+    <div class="fine">이미 읽은 서류는 다시 읽지 않아요. 지금부터 쉬운 약 설명과 상담에 AI를 써요.</div><button class="btn aiok" type="button" disabled>동의하고 AI 안내 받기</button> <button class="btn sub aino" type="button">취소</button>`;
+  form.querySelector(".aiagree").onchange=ev=>{form.querySelector(".aiok").disabled=!ev.target.checked};
+  form.querySelector(".aino").onclick=()=>{form.innerHTML=""};
+  form.querySelector(".aiok").onclick=async ev=>{ev.target.disabled=true;try{await setAiChoice(true)}catch(err){ev.target.disabled=false;alert("바꾸지 못했어요. 잠시 뒤 다시 해 주세요.")}};
+});
 let DXS=[];const dxKey=()=>"ansim_dx_"+DOC;
 function saveDx(){try{sessionStorage.setItem(dxKey(),JSON.stringify(DXS))}catch(e){}}
 function restoreDx(){if(DXS.length)return;try{const v=JSON.parse(sessionStorage.getItem(dxKey())||"[]");if(Array.isArray(v))DXS=v}catch(e){}}
@@ -502,7 +523,7 @@ function askMine(v,anchor,id){
     anchor.insertAdjacentElement("afterend",box);box.scrollIntoView({behavior:"smooth",block:"center"});
     box.querySelector(".y").onclick=async()=>{box.remove();const ok=await ownerAnswer(id,true);
       document.querySelectorAll(".askok").forEach(x=>x.remove());
-      anchor.insertAdjacentHTML("afterend",ok?'<div class="note askok">✓ 본인 서류로 확인했어요.</div>':'<div class="note askok">본인 서류로 확인하지 못했어요. 서류에 적힌 이름·생년월일이 회원 정보와 맞는지 확인해 주세요.</div>');
+      anchor.insertAdjacentHTML("afterend",ok?'<div class="askok"><b>✓ 본인 서류로 확인했어요.</b></div>':'<div class="note askok">본인 서류로 확인하지 못했어요. 서류에 적힌 이름·생년월일이 회원 정보와 맞는지 확인해 주세요.</div>');
       res(ok)};
     box.querySelector(".n").onclick=async()=>{box.remove();await ownerAnswer(id,false);res(false)};
   });
@@ -642,7 +663,7 @@ async function openGuide(){try{
   const panes=g.items.map((it,i)=>`<div class="pane${i?" hide":""}" data-i="${i}"><div class="note">${esc(it.entp_name||"")} · 올리신 이름: ${esc(it.drug_name)}</div>${it.ingredient_match?`<div class="note">⚠ 처방전에 성분명으로 적혀 있어 같은 성분의 이 약으로 연결했어요. 실제로 조제되는 약은 약사에게 확인하세요.</div>`:""}${permitHtml(it)}</div>`).join("");
   const qs=g.ask_professional,qh=x=>`<div class="sent ${x.level==="BAN"?"lvban":x.level==="DUP"?"lvdup":x.level==="APR"?"lvapr":""}"><b>${esc(x.question)}</b><div class="note">${esc(x.reason)}</div></div>`;
   const excl=g.skipped.filter(x=>x.reason.includes("AI 안내")).length;
-  $("#gd").innerHTML=`<div class="row"><button class="btn sub" id="backRv">← 뒤로</button><button class="btn" id="readIt">🔊 읽어 주기</button><button class="btn sub" type="button" data-del-doc>이 서류 지우기</button></div>
+  $("#gd").innerHTML=aiBar()+`<div class="row"><button class="btn sub" id="backRv">← 뒤로</button><button class="btn" id="readIt">🔊 읽어 주기</button><button class="btn sub" type="button" data-del-doc>이 서류 지우기</button></div>
     <h1>내 처방 약 주의사항과 안내</h1>${sx}
     <div class="emerg">응급 안내<div>${esc(g.emergency_notice)}</div>${em}${em?`<div class="note" style="margin-top:6px">약마다 허가 문서의 글 형식이 달라서 일부 약만 보여요. 여기에 없는 약도 같은 반응이 적혀 있을 수 있고, 없다고 더 안전하다는 뜻은 아니에요.</div>`:""}</div>
     ${riskBanner(g)}
@@ -784,7 +805,7 @@ async function openChat(){try{
     const oldPrev=$("#prevChat")?$("#prevChat").innerHTML:"",tx=cl.innerHTML.trim();
     if(oldPrev||tx)prevBlock=`<details class="card"><summary><b>이전 상담 내용 (약을 추가하기 전)</b></summary>${oldPrev}${tx}</details>`}}catch(e){}
   window.__chat={doc:DOC,sig,sync:()=>{try{const sv=JSON.parse(sessionStorage.getItem(mqKey)||"[]");if(Array.isArray(sv))sv.forEach(x=>{if(typeof x==="string"&&!myQs.includes(x))myQs.push(x)})}catch(e){}showMyQs()}};
-  $("#chat").innerHTML=`<div class="row"><button class="btn sub" id="backGd2">← 안내서로</button></div>
+  $("#chat").innerHTML=aiBar()+`<div class="row"><button class="btn sub" id="backGd2">← 안내서로</button></div>
     <h1>복약 상담</h1>${dxBanner()}
     ${(window.__grisk&&window.__grisk.ban)?`<div class="sent lvban prio">⚠ 함께 복용하는 것이 금기된 약 처방으로 보여요. 투약 전 약사와 병원에 먼저 문의를 꼭 하셔야 해요.</div>`:""}${(window.__grisk&&window.__grisk.dup)?`<div class="sent lvdup prio">※ 같은 성분의 약을 중복 투약하는 것인지 먼저 문의하고 복용하세요.</div>`:""}${(window.__grisk&&window.__grisk.apr)?`<div class="sent lvapr prio">${esc((window.__g||{}).approval_banner||'')}</div>`:""}
     <div class="card"><h2>상담 기준</h2><div class="fine">올려 주신 처방의 약${EXTRA.length?"과 직접 추가한 약":""}만 살펴보고, 식약처 공식 자료의 원문으로 답해요. 버튼으로 물어봐 주세요.</div>
