@@ -270,9 +270,7 @@ async def _build_easy(uid: int, document_id: uuid.UUID, extra_seqs: list[str], a
         m = med[0]
         efficacy = " ".join(permit_paragraphs(m["ee"], True)[:3]) or (m["e_efcy"] or "").strip()
         usage = " ".join(permit_paragraphs(m["ud"])[:3]) or (m["e_use"] or "").strip()
-        timing = (r.get("timing_text") or "").strip()
-        if timing:
-            usage = (usage + " 처방에 적힌 먹는 때: " + timing).strip()
+        # 처방 시점은 '처방대로' 줄(_with_rx)로 따로 보여 준다. AI에는 약 설명서(허가 문서) 용법만 넘긴다(12/17: AI 글에 처방 시점이 섞여 '일반 용법' 표시와 어긋남)
         warn = await conn.execute_query_dict(SQL_WARN, [r["item_seq"]])
         sents = [w["sentence"] for w in warn
                  if w["warning_type"] in EASY_TYPES and w["sentence"] and not EASY_MARKUP.search(w["sentence"]) and 12 <= len(w["sentence"]) <= 160
