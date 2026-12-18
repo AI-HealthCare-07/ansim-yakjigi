@@ -12,6 +12,8 @@ import logging
 import os
 import re
 
+from app.services.unit_guard import unit_mismatch
+
 log = logging.getLogger("uvicorn.error")
 
 MODEL = os.getenv("ANTHROPIC_EASY_MODEL", os.getenv("ANTHROPIC_MODEL", "claude-haiku-4-5-20251001"))
@@ -80,7 +82,7 @@ def validate(out: str, names: list[str], sources: str) -> list[str] | None:
         return None
     allowed = _digits(sources) | _digits(" ".join(names))
     for l in lines:
-        if len(l) > MAX_LINE + 20 or FORBID_RE.search(l) or not _digits(l) <= allowed or ungrounded(l, sources):
+        if len(l) > MAX_LINE + 20 or FORBID_RE.search(l) or not _digits(l) <= allowed or ungrounded(l, sources) or unit_mismatch(l, sources):
             return None
         if not l.startswith("·"):
             return None
@@ -155,7 +157,7 @@ def validate_guide(text: str, drugs: list[dict]) -> dict[int, dict]:
                 v = NO_HOW
             if k == "caution" and not d.get("caution"):
                 v = NO_CAUTION
-            if not isinstance(v, str) or not v.strip() or len(v.strip()) > mx or FORBID_RE.search(v) or not _digits(v) <= allowed or ungrounded(v, src):
+            if not isinstance(v, str) or not v.strip() or len(v.strip()) > mx or FORBID_RE.search(v) or not _digits(v) <= allowed or ungrounded(v, src) or unit_mismatch(v, src):
                 ok = False
                 break
             row[k] = v.strip()
@@ -180,9 +182,9 @@ async def simplify_guide(drugs: list[dict]) -> dict[int, dict] | None:
         hit = _GUIDE_ONE_CACHE.get(key)
         if hit is not None:
             return d["n"], hit
-        async with sem:
-            r = await _simplify_batch([d])
-        row = (r or {}).get(d["n"])
+        async with sem:  # 약 하나만 보내므로 번호를 1로 맞춘다(AI는 약이 하나면 1번으로 답한다. 12/17 지르텍 0/1 통과 원인)
+            r = await _simplify_batch([{**d, "n": 1}])
+        row = (r or {}).get(1)
         if row:
             _GUIDE_ONE_CACHE[key] = row
         return d["n"], row

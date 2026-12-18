@@ -22,7 +22,7 @@ from app.dependencies.security import CurrentUserId
 from app.services.documents import UPLOAD_ROOT
 from app.services.inactive_status import official_status
 from app.services.ingredient_status import decide, describe_dur_direct, describe_kind
-from app.services.matching import SQL_NAME_INGR, ingredient_base, SQL_NAME, SQL_SELECT_ITEMS, match_loose, match_one
+from app.services.matching import SQL_NAME_INGR, SQL_SAME_INGR, ingredient_base, SQL_NAME, SQL_SELECT_ITEMS, match_loose, match_one
 from app.services.reread import find_by_reread
 
 review_router = APIRouter(prefix="/documents", tags=["documents-review"])
@@ -235,6 +235,12 @@ async def search_drugs(uid: CurrentUserId, q: str = Query(..., min_length=2, max
         base = ingredient_base(q) or (q.strip() if len(q.strip()) >= 4 else None)
         for x in (await conn.execute_query_dict(SQL_NAME_INGR, [base]) if base else []):
             rows.append({**x, "score": 0.8})
+    if 0 < len(rows) < 5:  # 이름이 맞는 제품이 적으면 같은 성분의 다른 제품도 후보로(예: 케토란 -> 케토롤락 주사·정)
+        ingrs = list(dict.fromkeys(r["ingredient"] for r in rows if r.get("ingredient")))[:2]
+        have = [r["item_seq"] for r in rows]
+        for ing in ingrs:
+            for x in await conn.execute_query_dict(SQL_SAME_INGR, [ing, have]):
+                rows.append({**x, "score": 0.5, "same_ingredient": True})
     seen, out = set(), []
     for r in rows:
         if r["item_seq"] in seen:
@@ -242,7 +248,7 @@ async def search_drugs(uid: CurrentUserId, q: str = Query(..., min_length=2, max
         seen.add(r["item_seq"])
         out.append({"item_seq": r["item_seq"], "item_name": r["item_name"], "entp_name": r["entp_name"],
                     "ingredient": r["ingredient"], "has_ingr_code": bool(r["has_ingr_code"]),
-                    "score": round(float(r["score"]), 3)})
+                    "score": round(float(r["score"]), 3), "same_ingredient": bool(r.get("same_ingredient"))})
     return {"query": q, "results": out[:10]}
 
 

@@ -170,24 +170,25 @@ async def _build_guide(uid: int, document_id: uuid.UUID, other_meds: str | None,
     if len(seqs) >= 2:
         pairs = await conn.execute_query_dict(SQL_PAIRS, [seqs])
     dxs = _dx_list(doc[0].get("diagnoses")) + [d for d in (extra_dx or [])[:20] if isinstance(d, dict)]
-    out = {"document_id": str(document_id), **assemble_guide(items, pairs, skipped, other_meds if other_meds in ("yes", "no", "later") else None, (await load_dups(conn, seqs)) + [{"kind": "SAMEDRUG", "seqs": [q], "label": None} for q in same_rx], approval_dx=(bool(dxs), dx_cover(items, dxs)))}
+    dups = (await load_dups(conn, seqs)) + [{"kind": "SAMEDRUG", "seqs": [q], "label": None} for q in same_rx]
+    out = {"document_id": str(document_id), **assemble_guide(items, pairs, skipped, other_meds if other_meds in ("yes", "no", "later") else None, dups, approval_dx=(bool(dxs), dx_cover(items, dxs)))}
     # 회원 성별이 남성(M)으로 등록돼 있으면 임부 금기 항목은 지우지 않고 회색(muted)으로 표시한다. 성별이 비어 있거나 여성이면 그대로 둔다.
     try:
-        u = await conn.execute_query_dict("SELECT gender FROM users WHERE user_id = $1", [uid])
+        u = await conn.execute_query_dict("SELECT gender, birth_year FROM users WHERE user_id = $1", [uid])
         sex = (u[0]["gender"] if u else None)
+        by = (u[0].get("birth_year") if u else None)
     except Exception:  # noqa: BLE001
-        sex = None
+        sex, by = None, None
     out["member_sex"] = sex
     from app.services.sex_alert import sex_alerts
     out["sex_alerts"] = sex_alerts(out.get("items", []), sex)
     for a in out["sex_alerts"]:
         out.setdefault("ask_professional", []).insert(0, {"question": f"{a['item_name']}: 여성에게 사용하지 않는 약으로 알려져 있어요. 처방이 맞는지 확인해 주세요.",
                                                           "reason": "식약처 금기 정보에 여성에게 사용할 수 없다고 올라 있어요.", "level": "BAN"})
-    if str(sex or "").upper() in ("M", "MALE"):
-        for it in out.get("items", []):
-            for d in it.get("dur_items", []):
-                if d.get("type") in ("임부금기", "PREGNANCY"):
-                    d["muted"] = True
+    from datetime import date
+
+    from app.services.dur_relevance import adjust
+    adjust(out.get("items", []), dups, sex, (date.today().year - int(by)) if by else None)  # 12/17: 겹침·나이·성별에 맞지 않는 DUR 표시 정리
     return out
 
 
@@ -241,14 +242,14 @@ async def _build_easy(uid: int, document_id: uuid.UUID, extra_seqs: list[str], a
     if not doc:
         return JSONResponse(status_code=404, content={"error_code": "NOT_FOUND", "message": "문서를 찾을 수 없어요."})
     rows = await conn.execute_query_dict(
-        "SELECT matched_item_seq::text AS item_seq, drug_name, timing_text FROM document_items "
+        "SELECT matched_item_seq::text AS item_seq, drug_name, timing_text, dose_per_time, dose_unit, times_per_day, total_days FROM document_items "
         "WHERE document_id = $1 AND matched_item_seq IS NOT NULL AND coalesce(ai_excluded, false) = false ORDER BY line_no",
         [document_id])
     rows = list(rows)
     have = {r["item_seq"] for r in rows}
     rows += [{"item_seq": q, "drug_name": None, "timing_text": None} for q in await _extra_seqs(conn, extra_seqs, have)]
     if not ai:  # AI 미동의: 미리 만든(검증된) 설명이나 식약처 e약은요 원문을 그대로 보여 준다(12/16 E)
-        return await _easy_without_ai(conn, rows)
+        return _with_rx(await _easy_without_ai(conn, rows), rows)
     try:
         u = await conn.execute_query_dict("SELECT gender FROM users WHERE user_id = $1", [uid])
         male = bool(u) and str(u[0]["gender"] or "").upper() in ("M", "MALE")
@@ -269,9 +270,7 @@ async def _build_easy(uid: int, document_id: uuid.UUID, extra_seqs: list[str], a
         m = med[0]
         efficacy = " ".join(permit_paragraphs(m["ee"], True)[:3]) or (m["e_efcy"] or "").strip()
         usage = " ".join(permit_paragraphs(m["ud"])[:3]) or (m["e_use"] or "").strip()
-        timing = (r.get("timing_text") or "").strip()
-        if timing:
-            usage = (usage + " 처방에 적힌 먹는 때: " + timing).strip()
+        # 처방 시점은 '처방대로' 줄(_with_rx)로 따로 보여 준다. AI에는 약 설명서(허가 문서) 용법만 넘긴다(12/17: AI 글에 처방 시점이 섞여 '일반 용법' 표시와 어긋남)
         warn = await conn.execute_query_dict(SQL_WARN, [r["item_seq"]])
         sents = [w["sentence"] for w in warn
                  if w["warning_type"] in EASY_TYPES and w["sentence"] and not EASY_MARKUP.search(w["sentence"]) and 12 <= len(w["sentence"]) <= 160
@@ -285,11 +284,50 @@ async def _build_easy(uid: int, document_id: uuid.UUID, extra_seqs: list[str], a
         if res:
             _EASY_CACHE[key] = res
     easy_words.log.warning("시간: 쉬운 약 설명 %.1f초 (%s/%s개) 남성=%s", time.perf_counter() - t0, len(res or {}), len(drugs), male)
-    if not res:
+    res = res or {}
+    items = [{"item_seq": d["item_seq"], "item_name": d["name"], **res[d["n"]], "source": "AI"} for d in drugs if d["n"] in res]
+    # AI 글이 검사를 통과하지 못한 약은 AI 없는 경로(미리 만든 설명 → e약은요 원문)로 채운다(12/17: AI가 실패하면 아무것도 안 나오던 문제)
+    failed = {d["item_seq"] for d in drugs if d["n"] not in res}
+    fb = await _easy_without_ai(conn, [r for r in rows if r["item_seq"] in failed]) if failed else {"items": []}
+    order = {d["item_seq"]: d["n"] for d in drugs}
+    items = sorted(items + fb.get("items", []), key=lambda x: order.get(x["item_seq"], 99))
+    if not items:
         return {"available": False, "items": [], "note": "쉬운 설명을 만들지 못했어요. 아래 허가 정보 원문을 확인해 주세요."}
-    items = [{"item_seq": d["item_seq"], "item_name": d["name"], **res[d["n"]]} for d in drugs if d["n"] in res]
-    return {"available": True, "ai_generated": True, "items": items,
-            "note": "공식 자료(식약처 허가 문서)를 근거로 AI가 쉬운 말로 옮겼어요. 원문은 아래 ② 의약품 허가 정보에서 확인하세요. 정확한 복용은 처방과 약사 안내를 따르세요."}
+    note = "공식 자료(식약처 허가 문서)를 근거로 AI가 쉬운 말로 옮겼어요. 원문은 아래 ② 의약품 허가 정보에서 확인하세요."
+    if fb.get("items"):
+        note += " AI 설명이 검사를 통과하지 못한 약은 식약처 e약은요 원문(또는 미리 만들어 검증한 설명)을 보여 드려요."
+    if len(items) < len(drugs):
+        note += f" 쉬운 설명이 없는 약 {len(drugs) - len(items)}개는 ② 의약품 허가 정보 원문을 확인해 주세요."
+    return _with_rx({"available": True, "ai_generated": bool(res), "items": items, "note": note + " 정확한 복용은 처방과 약사 안내를 따르세요."}, rows)
+
+
+def _num_txt(v) -> str:
+    f = float(v)
+    return "반" if f == 0.5 else (str(int(f)) if f.is_integer() else str(f))
+
+
+def rx_text(r: dict) -> str | None:
+    """서류에서 읽고 이용자가 확인한 처방 용법 한 줄. 세 칸이 다 없으면 None(지어내지 않는다)."""
+    parts = []
+    if r.get("dose_per_time"):
+        parts.append(f"1회 {_num_txt(r['dose_per_time'])}{r.get('dose_unit') or ''}")
+    if r.get("times_per_day"):
+        parts.append(f"하루 {int(r['times_per_day'])}번")
+    if r.get("total_days"):
+        parts.append(f"{int(r['total_days'])}일")
+    timing = (r.get("timing_text") or "").strip()
+    if timing:
+        parts.append(timing)
+    return ", ".join(parts) if parts else None
+
+
+def _with_rx(out: dict, rows: list[dict]) -> dict:
+    """쉬운 설명의 '먹는 법'은 약 상자의 일반 설명이라, 처방받은 용법을 그 위에 먼저 붙인다(12/17)."""
+    rx = {r["item_seq"]: t for r in rows if (t := rx_text(r))}
+    for it in out.get("items") or []:
+        if it.get("item_seq") in rx:
+            it["rx"] = rx[it["item_seq"]]
+    return out
 
 
 _TAG = re.compile(r"<[^>]+>")
@@ -317,7 +355,7 @@ def _noai_lead_none(missing: int) -> str:
 def _first(text: str | None, n: int = 2, limit: int = 300) -> str:
     """원문 앞 문장 n개를 그대로 가져온다(고쳐 쓰지 않는다). 너무 길면 자른다."""
     t = re.sub(r"\s+", " ", _TAG.sub(" ", text or "")).strip()
-    sents = re.findall(r"[^.!?。]+[.!?。]?", t)
+    sents = [x for x in re.split(r"(?<=[.!?。])(?!\d)\s*", t) if x.strip()]  # 0.5 mg 같은 소수점에서는 나누지 않는다(12/17)
     out = " ".join(x.strip() for x in sents[:n]).strip()
     return _clip(out, limit) if out else ""
 

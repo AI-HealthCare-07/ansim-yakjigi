@@ -272,3 +272,27 @@ async def same_rx_check(uid: CurrentUserId, document_id: _uuid.UUID, other_id: _
         return JSONResponse(status_code=404, content={"error_code": "NOT_FOUND", "message": "문서를 찾을 수 없어요."})
     want = [q for q in seqs.split(",")[:20] if re.fullmatch(r"\d{6,12}", q)]
     return {"verdict": same_prescription(a, b), "rx_seqs": await _repo.rx_seqs_among(want)}
+
+
+class _AiConsent(_BaseModel):
+    agree: bool
+
+
+@document_router.post("/{document_id}/ai-consent")
+async def set_ai_consent(uid: CurrentUserId, document_id: _uuid.UUID, body: _AiConsent, request: Request):
+    """안내서·복약상담 중에 [선택] AI 서비스 이용 동의를 하거나 철회한다(12/17). 동의 기록은 고치지 않고 새 행(AGREE/WITHDRAW)으로 쌓는다.
+    이미 끝난 서류 읽기는 다시 하지 않고, 이후 쉬운 설명·상담부터 바뀐 선택을 따른다."""
+    from tortoise import connections
+    from app.repositories.document_repository import AI_CONSENT_VERSION
+    conn = connections.get("default")
+    rows = await conn.execute_query_dict("SELECT 1 FROM documents WHERE document_id = $1 AND user_id = $2", [document_id, uid])
+    if not rows:
+        return JSONResponse(status_code=404, content={"error_code": "NOT_FOUND", "message": "문서를 찾을 수 없어요."})
+    now = await _repo.has_ai_consent(document_id, uid)
+    if now != body.agree:
+        await conn.execute_query_dict(
+            "INSERT INTO consent_logs (user_id, consent_type, action, terms_version, channel, scope, document_id, user_agent)"
+            " VALUES ($1, 'AI_CROSS_BORDER', $2, $3, 'WEB', 'DOCUMENT', $4, $5)",
+            [uid, "AGREE" if body.agree else "WITHDRAW", AI_CONSENT_VERSION, document_id,
+             (request.headers.get("user-agent") or "")[:300]])
+    return {"ai": await _repo.has_ai_consent(document_id, uid)}

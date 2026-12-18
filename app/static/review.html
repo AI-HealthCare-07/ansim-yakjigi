@@ -4,7 +4,7 @@
 <style>
 :root{--bg:#FDFBF7;--mint:#D2F2E8;--ink:#2C3E50;--main:#55C1B8;--mainink:#1F2D2B;--warn:#FF8A65;--line:#e4e0d8;--mqbg:#FFF6D6;--mqin:#FFFFFF;--mqedge:#F2D98A;--mqline:#F0B23C}
 @media(prefers-color-scheme:dark){.card.ans{background:#16302a;border-color:#3f8a76}:root{--bg:#1c2428;--mint:#24433c;--ink:#e8eef0;--line:#3a464b;--mqbg:#3d3720;--mqin:#2b3438;--mqedge:#8a7433;--mqline:#d9a441}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,"Apple SD Gothic Neo",sans-serif}
+*{box-sizing:border-box}html,body{overscroll-behavior-y:contain}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,"Apple SD Gothic Neo",sans-serif}
 main{max-width:640px;margin:0 auto;padding:16px}
 h1{font-size:22px;margin:8px 0}h2{font-size:17px;margin:0}
 .card{background:var(--mint);border-radius:14px;padding:14px;margin:12px 0}
@@ -18,7 +18,7 @@ h1{font-size:22px;margin:8px 0}h2{font-size:17px;margin:0}
 .btn{background:var(--main);color:var(--mainink);border:0;border-radius:10px;padding:10px 16px;font-size:16px;font-weight:600;cursor:pointer;margin:4px 4px 4px 0}
 .btn.sub{background:transparent;border:1px solid var(--line);color:var(--ink);font-weight:400}
 .btn[disabled]{opacity:.5;cursor:default}
-.note{font-size:14px;opacity:.85}.lvinfo{font-weight:600}.fine{font-size:13px;opacity:.72;line-height:1.5}.meta{font-size:13px;opacity:.7;border-top:1px solid var(--line);padding-top:6px;margin-top:8px}.optsec{border-top:2px dashed var(--line);margin:18px 0 6px;padding-top:12px}.opthead{font-size:14px;font-weight:700;color:var(--ink);letter-spacing:.02em;margin-bottom:6px}.optnote{font-size:15px;font-weight:700;color:var(--ink);background:var(--mint);border-left:4px solid var(--main);border-radius:6px;padding:6px 10px;margin:4px 0 6px}.tag{display:inline-block;background:var(--bg);border-radius:8px;padding:1px 8px;font-size:13px;margin-right:4px}
+.note{font-size:14px;opacity:.85}.lvinfo{font-weight:600}.fine{font-size:13px;opacity:.72;line-height:1.5}.easyl{margin:4px 0 6px;padding-left:20px}.easyl li{margin:2px 0}.meta{font-size:13px;opacity:.7;border-top:1px solid var(--line);padding-top:6px;margin-top:8px}.optsec{border-top:2px dashed var(--line);margin:18px 0 6px;padding-top:12px}.opthead{font-size:14px;font-weight:700;color:var(--ink);letter-spacing:.02em;margin-bottom:6px}.optnote{font-size:15px;font-weight:700;color:var(--ink);background:var(--mint);border-left:4px solid var(--main);border-radius:6px;padding:6px 10px;margin:4px 0 6px}.tag{display:inline-block;background:var(--bg);border-radius:8px;padding:1px 8px;font-size:13px;margin-right:4px}
 .cs{margin:6px 0 12px;padding:10px 12px;background:var(--bg);border-radius:10px;display:grid;grid-template-columns:max-content 1fr;gap:6px 12px;font-size:14px;line-height:1.55}
 .cs dt{font-weight:700;margin:0;white-space:nowrap}.cs dd{margin:0}.cs ul{margin:0;padding-left:1.1em}.cs li{margin:0 0 3px}
 .csd{margin:-4px 0 12px;font-size:14px}.csd summary{cursor:pointer;font-weight:700;padding:4px 0}.csd .cs{margin-top:4px}
@@ -64,6 +64,7 @@ body.out main>*:not(h1):not(#authBox){display:none!important}
 #authErr{color:#c0392b;min-height:1.4em;margin:6px 0}
 #memberBar{opacity:1;position:relative;z-index:30}#memberBar .lo{float:right;margin:0;padding:4px 12px;font-size:14px}
 .acctm{float:right;position:relative;margin:0 8px 0 0}.acctm summary{list-style:none;cursor:pointer;padding:4px 12px;font-size:14px;border:1px solid var(--line);border-radius:10px}.acctm summary::-webkit-details-marker{display:none}.acctp{position:absolute;right:0;top:34px;z-index:10;width:230px;display:flex;flex-direction:column;gap:6px;padding:10px;background:var(--mqin);color:var(--ink);border:1px solid var(--line);border-radius:10px;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+mark.dxhl{background:#fff1a8;color:inherit;text-decoration:underline;text-decoration-color:#d9822b;text-decoration-thickness:2px;text-underline-offset:3px;padding:0 1px;border-radius:2px}
 </style></head><body><main>
 <h1>처방전 약 확인</h1>
 <div id="authBox" class="card">
@@ -123,6 +124,12 @@ body.out main>*:not(h1):not(#authBox){display:none!important}
 
 <script>
 const API="/api/v1";let DOC=null;
+// 12/18: 화면을 그리다 오류가 나도 흰 화면으로 두지 않는다. 위에 알림과 '다시 불러오기'를 보여 준다.
+(()=>{let shown=false;const bar=m=>{if(shown)return;shown=true;const d=document.createElement("div");d.id="fatalBar";
+  d.setAttribute("role","alert");d.style.cssText="position:sticky;top:0;z-index:99;background:#fff4e5;border:1px solid #f0c27b;border-radius:10px;padding:10px 12px;margin:8px auto;max-width:640px;font-size:15px";
+  d.innerHTML='화면을 보여 주다 문제가 생겼어요. <button type="button" class="btn sub" style="margin-left:6px" onclick="location.reload()">다시 불러오기</button>';
+  (document.body||document.documentElement).prepend(d);try{console.error(m)}catch(e){}};
+  window.addEventListener("error",e=>bar(e.message||e));window.addEventListener("unhandledrejection",e=>bar(e.reason||e))})();
 // ---- 로그인 상태: 액세스 토큰(30분)은 이 탭에만 두고, 만료되면 쿠키의 리프레시 토큰(14일)으로 다시 받는다 ----
 let AT=null;try{AT=sessionStorage.getItem("at")}catch(e){}
 function setAT(t){AT=t;try{t?sessionStorage.setItem("at",t):sessionStorage.removeItem("at")}catch(e){}}
@@ -193,7 +200,33 @@ document.addEventListener("DOMContentLoaded",async()=>{
   vShow()});
 async function logout(){try{await fetch(API+"/auth/logout",{method:"POST",credentials:"same-origin"})}catch(e){}setAT(null);try{sessionStorage.clear()}catch(e){}location.reload()}
 document.addEventListener("DOMContentLoaded",()=>{$("#tabIn").onclick=()=>authMode(false);$("#tabUp").onclick=()=>authMode(true);$("#authForm").onsubmit=authSubmit});
-(async()=>{try{const mr=await apiFetch(API+"/documents/member-info");if(!mr.ok){if(mr.status===401)showAuth();return}const m=await mr.json();
+// 이어 보기(12/18): 새로고침해도 보던 서류·화면으로 돌아간다. 이 탭(sessionStorage)에 서류 번호와 화면 이름만 기억한다.
+//  - 지우기·로그아웃·철회는 sessionStorage 를 비우므로 기억도 사라진다. 서류 올리기 화면으로 돌아가면 기억을 지운다.
+//  - 서버가 서류를 못 주면(지움·본인 확인 전 등) 기억을 지우고 처음 화면을 보여 준다.
+const VIEW_KEY="ansim_view",VIEW_MAX_MS=6*60*60*1000;
+function curScreen(){for(const id of ["chat","sch","gd","rv"]){const el=document.getElementById(id);if(el&&!el.classList.contains("hide"))return id}return "up"}
+function saveView(){try{const sc=curScreen();if(sc==="up"||!DOC){sessionStorage.removeItem(VIEW_KEY);return}
+  sessionStorage.setItem(VIEW_KEY,JSON.stringify({doc:DOC,screen:sc,dt:(document.getElementById("dt")||{}).value||null,ts:Date.now()}))}catch(e){}}
+let RESTORING=false;
+async function restoreView(){
+  let v=null;try{v=JSON.parse(sessionStorage.getItem(VIEW_KEY)||"null")}catch(e){}
+  if(!v||!v.doc||DOC||Date.now()-(v.ts||0)>VIEW_MAX_MS){startViewWatch();return}
+  RESTORING=true;
+  try{
+    DOC=v.doc;if(v.dt&&$("#dt"))$("#dt").value=v.dt;
+    await load();
+    if(["gd","sch","chat"].includes(v.screen))await openGuide();
+    if(v.screen==="sch")await openSchedule();
+    if(v.screen==="chat")await openChat();
+  }catch(e){
+    DOC=null;try{sessionStorage.removeItem(VIEW_KEY)}catch(_){}
+    ["#rv","#gd","#sch","#chat"].forEach(x=>$(x)&&$(x).classList.add("hide"));$("#up").classList.remove("hide");
+  }finally{RESTORING=false;startViewWatch();saveView()}
+}
+let viewObs=null;
+function startViewWatch(){if(viewObs)return;viewObs=new MutationObserver(()=>{if(!RESTORING)saveView()});
+  ["up","rv","gd","sch","chat"].forEach(id=>{const el=document.getElementById(id);if(el)viewObs.observe(el,{attributes:true,attributeFilter:["class"]})})}
+(async()=>{try{const mr=await apiFetch(API+"/documents/member-info");if(!mr.ok){if(mr.status===401)showAuth();return}const m=await mr.json();setTimeout(restoreView,0);
   const sex=m.gender_label||"확인 안 됨";
   document.getElementById("memberBar").innerHTML=`<button class="btn sub lo" type="button" onclick="logout()">로그아웃</button><details class="acctm"><summary>개인정보 관리 ▾</summary><div class="acctp"><button class="btn sub" type="button" id="withdrawConsent">건강정보 철회</button><button class="btn sub" type="button" id="withdrawAcct">회원 탈퇴</button><p class="note">철회하거나 탈퇴해서 지운 기록은 되돌릴 수 없고, 철회를 취소할 수도 없어요.</p></div></details><b>로그인 회원</b> ${esc(m.name||"")}님${m.email_masked?` (${esc(m.email_masked)})`:""} · <b>${esc(sex)}</b>${m.birth_year?` · ${esc(String(m.birth_year))}년생`:""}${sex==="남성"?" · 임부 금기 항목은 회색으로 표시돼요":""}`}catch(e){}})();
 const NFC={};
@@ -271,6 +304,7 @@ async function load(){
   if(pre.length)$("#all").onclick=async()=>{try{for(const it of pre)await j(API+`/documents/${DOC}/items/${it.item_id}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({matched_item_seq:it.matched_item_seq})});await load()}catch(e){alert(e.message)}};
   const s=d.summary;$("#sum").textContent=`전체 ${s.total}개 · 확인 필요 ${s.undecided}개`+TIMING;
   $("#done").disabled=s.undecided>0;
+  saveView();
 }
 
 function statusHtml(it){
@@ -324,8 +358,8 @@ function card(it){
   if(q){q.onchange=()=>{if(q.dataset.nf&&q.dataset.nf===q.value.trim())nfSave(q.dataset.nf,"은(는) 처방전 약으로 찾지 못했어요. 약 이름이 맞는지 약사에게 확인해 주세요.")};let t;q.oninput=()=>{clearTimeout(t);t=setTimeout(async()=>{
     if(q.value.trim().length<2){el.querySelector(".res").innerHTML="";return}
     try{const r=await j(API+"/drugs/search?q="+encodeURIComponent(q.value.trim()));
-      const rows=(r.items||r.results||r||[]).slice(0,5);
-      el.querySelector(".res").innerHTML=rows.map(c=>`<div class="cand" data-s="${esc(c.item_seq)}"><b>${esc(c.item_name)}</b><div class="note">${esc(c.entp_name||"")}</div></div>`).join("")||nfNote("a",q.value);
+      const rows=(r.items||r.results||r||[]).slice(0,8);
+      el.querySelector(".res").innerHTML=rows.map(c=>`<div class="cand" data-s="${esc(c.item_seq)}"><b>${esc(c.item_name)}</b>${c.same_ingredient?' <span class="tag plain">같은 성분 다른 제품</span>':""}<div class="note">${esc(c.entp_name||"")}</div></div>`).join("")||nfNote("a",q.value);
       q.dataset.nf=rows.length?"":q.value.trim();
       el.querySelectorAll(".res .cand").forEach(c=>c.onclick=()=>{pick=c.dataset.s;if(ok)ok.disabled=false;el.querySelectorAll(".cand").forEach(x=>x.classList.toggle("on",x===c))});
     }catch(e){}},300)}}
@@ -386,10 +420,13 @@ async function fillEasy(){
     const opt=r.ai_option?`<div class="fine">${esc(r.ai_option)}</div>`:"";  // 동의 안내는 작은 글씨(DESIGN)
     if(!has){box.innerHTML=head+(r.lead?`<div class="sent">${esc(r.lead)}</div>`:"")+`<div class="note">${esc(r.note||"쉬운 설명을 만들지 못했어요. 아래 허가 정보 원문을 확인해 주세요.")}</div>`+opt;return}
     const lead=r.lead?`<div class="fine">${esc(r.lead)}</div>`:"";
-    box.innerHTML=head+lead+r.items.map(x=>`<div class="sent"><b>${esc(x.item_name)}</b>
-      <div><span class="tag">쓰임</span> ${esc(x.use)}</div>
-      <div><span class="tag">먹는 법</span> ${esc(x.how)}</div>
-      <div><span class="tag orange">주의</span> ${esc(x.caution)}</div></div>`).join("")+`<div class="meta">${esc(r.note)}</div>`+opt;
+    const lines=t=>{const ss=String(t||"").replace(/\s*\n+\s*/g,"\n").split(/\n|(?<=\.)\s+(?=\S)|(?<=[가-힣]\.)(?=[가-힣A-Z(])|\s+(?=\d{1,2}\)\s|[①-⑳])/).map(v=>(v||"").trim()).filter(Boolean);return ss.length>1?`<ul class="easyl">${ss.map(v=>`<li>${esc(v)}</li>`).join("")}</ul>`:" "+esc(t||"")};  // 문장마다 줄을 나눠 읽기 쉽게(12/17)
+    const srcTag=x=>x.source&&x.source!=="AI"&&r.ai_generated?` <span class="note">[${x.source==="MFDS_EASY"?"식약처 e약은요 원문":"미리 만든 설명"}]</span>`:"";
+    box.innerHTML=head+lead+r.items.map(x=>`<div class="sent"><b>${esc(x.item_name)}</b>${srcTag(x)}
+      <div><span class="tag">쓰임</span>${lines(x.use)}</div>
+      ${x.rx?`<div><span class="tag">처방대로</span> <b>${esc(x.rx)}</b></div>`:""}
+      ${(()=>{const inj=/주사|주(\(|$)|주사액|주\d/.test(x.item_name||""),tg=inj?"쓰는 법":"먹는 법";let how=String(x.how||"").trim();if(x.rx)how=how.split(/(?<=\.)\s+/).filter(v=>!/^처방전과 약사 안내를 따르세요\.?$/.test(v.trim())).join(" ");return x.rx&&!how?"":`<div><span class="tag">${tg}</span>${x.rx?' <span class="fine">(약 설명서의 일반 용법이에요. '+(inj?"쓸":"드실")+' 때는 위 처방대로 '+(inj?"쓰세요":"드세요")+'.)</span>':""}${lines(how)}</div>`})()}
+      <div><span class="tag orange">주의</span>${lines(x.caution)}</div></div>`).join("")+`<div class="meta">${esc(r.note)}</div>`+opt;
   }catch(e){box.innerHTML=head0+`<div class="note">쉬운 설명을 만들지 못했어요. 아래 허가 정보 원문을 확인해 주세요.</div>`}
 }
 // 서류 한 장 더 올리기: 같은 방식으로 읽고 약을 찾은 뒤, 사용자가 고른 약만 '추가한 약' 목록에 합친다(서버 변경 없음).
@@ -399,6 +436,40 @@ const MAX_EXTRA=20;
 const aiKey=x=>"ansim_ai_"+x;function setAI(x,on){try{sessionStorage.setItem(aiKey(x),on?"1":"0")}catch(e){}}
 function AIOK(){try{return sessionStorage.getItem(aiKey(DOC))==="1"}catch(e){return false}}
 const aiQ=()=>AIOK()?"":"?ai=0";
+// 안내서·복약상담 중에 AI 사용을 고른다(12/17, 12/18 고침). 버튼 두 개로 나눠 지금 선택을 진하게 보여 준다.
+//  - 'AI 없이 원문으로': 동의 내용 없이 바로 끈다(철회 기록).
+//  - 'AI 안내 받기': [선택] 국외 이전 동의를 보여 주고, 체크해야 켠다. 동의 문구는 첫 화면의 것과 같다.
+//  - 바꾸면 화면의 모든 AI 표시(안내서·상담)를 그 자리에서 다시 그린다(상담 화면은 재사용돼 예전 표시가 남던 문제).
+function aiBar(){const on=AIOK();
+  return `<div class="sent aibar nohl" style="border-left-color:var(--line,#cfe3dd)"><b>AI 서비스 이용</b> <span class="tag${on?"":" plain"}">${on?"사용 중":"사용 안 함"}</span>
+  <div class="row aichoice" role="group" aria-label="AI 서비스 이용 선택" style="margin-top:6px">
+    <button class="btn${on?"":" sub"} aion" type="button" aria-pressed="${on}">${on?"✓ ":""}AI 안내 받기</button>
+    <button class="btn${on?" sub":""} aioff" type="button" aria-pressed="${!on}">${on?"":"✓ "}AI 없이 원문으로</button></div>
+  <div class="fine">${on?"쉬운 약 설명과 상담 답을 AI가 쉬운 말로 옮겨요. 'AI 없이 원문으로'를 누르면 바로 식약처 원문으로 안내해요.":"지금은 AI 없이 식약처 원문으로 안내해요. 원하면 언제든 'AI 안내 받기'로 바꿀 수 있어요."}</div><div class="aiform"></div></div>`}
+function redrawAiBars(){document.querySelectorAll(".aibar").forEach(b=>{b.outerHTML=aiBar()})}
+async function setAiChoice(on){
+  const r=await j(API+`/documents/${DOC}/ai-consent`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({agree:on})});
+  setAI(DOC,!!r.ai);
+  redrawAiBars();
+  if(!$("#gd").classList.contains("hide"))await openGuide();  // 안내서의 쉬운 설명/원문을 새 선택으로 다시 만든다
+  return !!r.ai;
+}
+document.addEventListener("click",async e=>{
+  const off=e.target.closest(".aioff"),onb=e.target.closest(".aion");if(!off&&!onb)return;
+  const bar=(off||onb).closest(".aibar"),form=bar.querySelector(".aiform");
+  if(off){
+    if(!AIOK()){form.innerHTML="";return}  // 이미 원문 안내 중
+    bar.querySelectorAll(".aichoice button").forEach(x=>x.disabled=true);
+    try{await setAiChoice(false)}catch(err){bar.querySelectorAll(".aichoice button").forEach(x=>x.disabled=false);alert("바꾸지 못했어요. 잠시 뒤 다시 해 주세요.")}
+    return}
+  if(AIOK())return;  // 이미 AI 안내 중
+  const lab=$("#cai")&&$("#cai").closest("label"),dl=lab&&lab.nextElementSibling,det=dl&&dl.nextElementSibling;
+  form.innerHTML=`<label><input type="checkbox" class="aiagree"> [선택] AI 서비스 이용 동의(국외 이전)</label>${dl?dl.outerHTML:""}${det&&det.tagName==="DETAILS"?det.outerHTML:""}
+    <div class="fine">이미 읽은 서류는 다시 읽지 않아요. 지금부터 쉬운 약 설명과 상담에 AI를 써요.</div><button class="btn aiok" type="button" disabled>동의하고 AI 안내 받기</button> <button class="btn sub aino" type="button">취소</button>`;
+  form.querySelector(".aiagree").onchange=ev=>{form.querySelector(".aiok").disabled=!ev.target.checked};
+  form.querySelector(".aino").onclick=()=>{form.innerHTML=""};
+  form.querySelector(".aiok").onclick=async ev=>{ev.target.disabled=true;try{await setAiChoice(true)}catch(err){ev.target.disabled=false;alert("바꾸지 못했어요. 잠시 뒤 다시 해 주세요.")}};
+});
 let DXS=[];const dxKey=()=>"ansim_dx_"+DOC;
 function saveDx(){try{sessionStorage.setItem(dxKey(),JSON.stringify(DXS))}catch(e){}}
 function restoreDx(){if(DXS.length)return;try{const v=JSON.parse(sessionStorage.getItem(dxKey())||"[]");if(Array.isArray(v))DXS=v}catch(e){}}
@@ -419,17 +490,40 @@ function drawDx(){
     +`<div class="fine">서류에 적힌 병명을 날짜로 모아 보여 드려요. 진단이나 판단은 하지 않아요. 자세한 내용은 의사·약사에게 확인하세요.</div>`;
   const seen=new Set(),dx=[];all.forEach(e=>e.dx.forEach(x=>{const k=x.kcd_code||x.name;if(k&&!seen.has(k)){seen.add(k);dx.push({kcd_code:x.kcd_code||null,name:x.kcd_name||x.name||null})}}));
   fillDxMatch(dx);fillDxNotes(dx)}
+// 서류(처방전·진단서)의 병명과 같은 말이 약 설명·허가 원문·주의 문장에 나오면 밑줄·색으로 표시한다(12/17). 글자만 찾고 판단하지 않는다.
+let DX_TERMS={};  // 찾을 말(띄어쓰기 없음) -> 병명
+let dxRe=null,dxObs=null,dxT=0;
+function setDxTerms(results){
+  DX_TERMS={};(results||[]).forEach(x=>(x.terms||[]).forEach(t=>{t=String(t||"").replace(/\s+/g,"");if(t.length>=2&&!DX_TERMS[t])DX_TERMS[t]=x.diagnosis||t}));
+  const ks=Object.keys(DX_TERMS).sort((a,b)=>b.length-a.length);
+  dxRe=ks.length?new RegExp(ks.map(t=>[...t].map(c=>c.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")).join("\\s*")).join("|"),"g"):null;
+  hlDx();
+  if(!dxObs){dxObs=new MutationObserver(()=>{clearTimeout(dxT);dxT=setTimeout(hlDx,250)});dxObs.observe(document.body,{childList:true,subtree:true})}
+}
+function hlDx(){
+  if(!dxRe)return;
+  const skip=n=>{for(let e=n.parentElement;e;e=e.parentElement){if(/^(SCRIPT|STYLE|TEXTAREA|INPUT|BUTTON|MARK|SUMMARY)$/.test(e.tagName)||e.id==="dxBody"||e.classList.contains("nohl"))return true}return false};
+  const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT),nodes=[];
+  while(w.nextNode()){const n=w.currentNode;dxRe.lastIndex=0;if(n.nodeValue&&dxRe.test(n.nodeValue)&&!skip(n))nodes.push(n)}
+  nodes.forEach(n=>{const t=n.nodeValue,f=document.createDocumentFragment();let last=0,hit=false;dxRe.lastIndex=0;let m;
+    while((m=dxRe.exec(t))){const k=m[0].replace(/\s+/g,"");
+      if(k.startsWith("위")&&m.index>0&&t[m.index-1]==="주")continue;  // 주위염은 위염이 아니다(서버 규칙과 같게)
+      f.appendChild(document.createTextNode(t.slice(last,m.index)));const mk=document.createElement("mark");mk.className="dxhl";mk.textContent=m[0];mk.title="서류에 적힌 병명: "+(DX_TERMS[k]||k);f.appendChild(mk);last=m.index+m[0].length;hit=true}
+    if(!hit)return;f.appendChild(document.createTextNode(t.slice(last)));n.parentNode.replaceChild(f,n)});
+}
 async function fillDxMatch(dx){
   const box=$("#dxMatch");if(!box)return;
   const seqs=window.__gseqs||[];if(!seqs.length||!dx.length){box.innerHTML="";return}
   try{
     const r=await j(API+"/documents/guide/dx-match",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({item_seqs:seqs,diagnoses:dx})});
     const nm=d=>esc(d.item_name.replace(/\(.*?\)/g,""));
+    setDxTerms(r.results);
     const hit=r.results.filter(x=>x.drugs.some(d=>d.found)),miss=r.results.filter(x=>!x.drugs.some(d=>d.found));
     const parts=hit.map(x=>`<div class="sent"><b>${esc(x.diagnosis)}</b>${x.kcd_code?` <span class="tag">${esc(x.kcd_code)}</span>`:""}${x.drugs.filter(d=>d.found).map(d=>`<div><span class="tag">${nm(d)}</span> <span class="note">허가 효능·효과에 이 병명이 적혀 있어요</span>${d.sentences.map(t=>`<div>"${esc(t)}"</div>`).join("")}</div>`).join("")}</div>`);
     if(miss.length)parts.push(`<div class="note">${miss.map(x=>esc(x.diagnosis)).join(", ")}: 올린 약의 허가 효능·효과 글에서 이 병명을 찾지 못했어요. 약사에게 병명을 알려 주세요.</div>`);
     box.innerHTML=`<h2 style="font-size:1rem;margin:.8rem 0 .3rem">병명과 약의 허가 효능 연결 <span class="fine">(식약처 허가 문서 원문)</span></h2>`+parts.join("")
-      +`<div class="fine">병명이 약의 효능·효과 글에 적혀 있는지만 글자로 찾아 보여 드려요. 맞는지 판단하지 않고, 못 찾았다고 맞지 않는다는 뜻도 아니에요.</div>`;
+      +`<div class="fine">병명이 약의 효능·효과 글에 적혀 있는지만 글자로 찾아 보여 드려요. 맞는지 판단하지 않고, 못 찾았다고 맞지 않는다는 뜻도 아니에요.</div>`
+      +(dxRe?`<div class="fine nohl">안내서 곳곳의 <mark class="dxhl">밑줄 친 말</mark>은 서류(처방전·진단서)에 적힌 병명과 같은 말이에요.</div>`:"");
   }catch(e){box.innerHTML=""}
 }
 let DXF=[];const dxfKey=()=>"ansim_dxf_"+DOC;  // 병명 관련 주의 문구가 있는 약(병명별). 안내서·복약상담·복약시간표에서 같은 표시를 쓴다
@@ -473,7 +567,10 @@ function askMine(v,anchor,id){
     const box=document.createElement("div");box.className="sent em askmine";
     box.innerHTML=`<b>본인의 서류가 맞나요?</b><div class="note">${why}</div><button class="btn ok y">본인 서류예요</button><button class="btn sub n">아니에요</button>`;
     anchor.insertAdjacentElement("afterend",box);box.scrollIntoView({behavior:"smooth",block:"center"});
-    box.querySelector(".y").onclick=async()=>{box.remove();res(await ownerAnswer(id,true))};
+    box.querySelector(".y").onclick=async()=>{box.remove();const ok=await ownerAnswer(id,true);
+      document.querySelectorAll(".askok").forEach(x=>x.remove());
+      anchor.insertAdjacentHTML("afterend",ok?'<div class="askok"><b>✓ 본인 서류로 확인했어요.</b></div>':'<div class="note askok">본인 서류로 확인하지 못했어요. 서류에 적힌 이름·생년월일이 회원 정보와 맞는지 확인해 주세요.</div>');
+      res(ok)};
     box.querySelector(".n").onclick=async()=>{box.remove();await ownerAnswer(id,false);res(false)};
   });
 }
@@ -527,10 +624,10 @@ function openMoreDoc(g){
         $("#d2keep").onclick=()=>{$("#d2res").innerHTML=`<div class="note">이번 서류는 합치지 않았어요.</div>`;back()};
         $("#d2new").onclick=async()=>{await switchTo(u)};return}
       L.push({id:u.document_id,role:uRole});
-      const note={SAME:"이름과 생년월일이 기준 서류와 같아서 같은 사람의 서류로 확인했어요.",LIKELY:"생년월일이 기준 서류와 같아요. 이름은 확인하지 못했어요.",UNKNOWN:"이 서류에서는 이름·생년월일을 읽지 못해 같은 사람인지 확인할 수 없어요."}[who]||"";
+      const note={SAME:"이름과 생년월일이 기존 서류와 같아서 같은 사람의 서류로 확인했어요.",LIKELY:"생년월일이 기존 서류와 같아요. 이름은 확인하지 못했어요.",UNKNOWN:"이 서류에서는 이름·생년월일을 읽지 못해 같은 사람인지 확인할 수 없어요."}[who]||"";
       const show=()=>showMerge(g,u,st,d,note).catch(e=>m(e.message));
       if(who==="UNKNOWN"){
-        $("#d2res").innerHTML=`<div class="note">${esc(note)}</div><label><input type="checkbox" id="d2same"> 이 서류는 기준 서류와 같은 사람의 서류예요</label><button class="btn" id="d2ok" disabled>확인하고 보기</button><div class="note">다른 사람의 서류를 합치면 안내가 틀릴 수 있어요.</div>`;
+        $("#d2res").innerHTML=`<div class="note">${esc(note)}</div><label><input type="checkbox" id="d2same"> 이 서류는 기존 서류와 같은 사람의 서류예요</label><button class="btn" id="d2ok" disabled>확인하고 보기</button><div class="note">다른 사람의 서류를 합치면 안내가 틀릴 수 있어요.</div>`;
         $("#d2same").onchange=()=>{$("#d2ok").disabled=!$("#d2same").checked};$("#d2ok").onclick=show;
       }else show();
     }catch(e){m(e.message);$("#d2go").disabled=false;$("#d2go").textContent="글자 읽기 시작"}
@@ -604,15 +701,15 @@ async function openGuide(){try{
   const dxSlot=it=>`<div class="dxItem" data-n="${esc(it.item_name)}"></div>`;
   const items=g.items.map(it=>{
     if(!it.dur_items.length)return `<div class="note"><b>${esc(it.item_name)}</b>: ${esc(it.dur_note||"")}</div>${dxSlot(it)}`;
-    const full=it.dur_items.filter(d=>d.text||d.remark),bare=it.dur_items.filter(d=>!d.text&&!d.remark);
-    return `<div class="sent em"><b>${esc(it.item_name)}</b>${full.map(d=>`<div${d.muted?' class="dmuted"':""}><span class="tag orange">${esc(d.label)}</span>${d.text?" "+esc(d.text):""}${d.muted?' <span class="note">(남성 회원이라 참고용으로 회색 표시)</span>':""}${d.by_ingredient?' <span class="note">(이 약 자체의 DUR 자료는 없어 같은 성분 제품의 자료를 보여요)</span>':""}${d.remark?'<div class="note">'+esc(d.remark)+"</div>":""}${refs(d.ref)}</div>`).join("")}${bare.length?`<div>${bare.map(d=>`<span class="tag orange">${esc(d.label)}</span>${refs(d.ref)}`).join(" ")}<div class="fine">${esc(it.dur_no_text_note||"")}</div></div>`:""}</div>${dxSlot(it)}`}).join("");
+    const full=it.dur_items.filter(d=>d.text||d.remark||d.applies||d.muted||d.type_note),bare=it.dur_items.filter(d=>!d.text&&!d.remark&&!d.applies&&!d.muted&&!d.type_note);  // 회색·강조 항목은 문장이 없어도 이유와 함께 한 줄로
+    return `<div class="sent em"><b>${esc(it.item_name)}</b>${full.map(d=>`<div${d.muted?' class="dmuted"':""}><span class="tag orange">${esc(d.label)}</span>${d.text?" "+esc(d.text):(d.type_note?" "+esc(d.type_note):"")}${d.applies?'<div><b>'+esc(d.apply_note)+'</b></div>':""}${d.muted?' <span class="note">('+esc(d.mute_note||"참고용으로 회색 표시")+')</span>':""}${d.by_ingredient?' <span class="note">(이 약 자체의 DUR 자료는 없어 같은 성분 제품의 자료를 보여요)</span>':""}${d.remark?'<div class="note">'+esc(d.remark)+"</div>":""}${refs(d.ref)}</div>`).join("")}${bare.length?`<div>${bare.map(d=>`<span class="tag orange">${esc(d.label)}</span>${refs(d.ref)}`).join(" ")}<div class="fine">${esc(it.dur_no_text_note||"")}</div></div>`:""}</div>${dxSlot(it)}`}).join("");
   const sx=(g.sex_alerts||[]).map(a=>`<div class="sent lvban"><span class="tag red">여성에게 사용하지 않는 약</span> <b>${esc(a.item_name)}</b><div>식약처 자료에 "${esc(a.statement)}"으로 올라 있어요. 여성 회원의 서류에 이 약이 있으니 처방이 맞는지 처방한 병원이나 약국에 꼭 확인해 주세요.</div>${a.exception?`<div class="note">예외: ${esc(a.exception)}</div>`:""}<div class="note">본인 서류가 맞는지, 약 이름을 잘못 읽은 것은 아닌지도 함께 확인해 주세요.</div></div>`).join("");
   const skipped=g.skipped.map(s=>`<div class="note"><b>${esc(s.drug_name)}</b>: ${esc(s.reason)}</div>`).join("");
   const tabs=g.items.map((it,i)=>`<button class="btn sub tab${i?"":" on"}" data-i="${i}">${esc(it.item_name)}${it.added?` (${esc(((EXTRA.find(x=>x.item_seq===it.item_seq)||{}).src)||"직접 추가")})`:""}</button>`).join("");
   const panes=g.items.map((it,i)=>`<div class="pane${i?" hide":""}" data-i="${i}"><div class="note">${esc(it.entp_name||"")} · 올리신 이름: ${esc(it.drug_name)}</div>${it.ingredient_match?`<div class="note">⚠ 처방전에 성분명으로 적혀 있어 같은 성분의 이 약으로 연결했어요. 실제로 조제되는 약은 약사에게 확인하세요.</div>`:""}${permitHtml(it)}</div>`).join("");
   const qs=g.ask_professional,qh=x=>`<div class="sent ${x.level==="BAN"?"lvban":x.level==="DUP"?"lvdup":x.level==="APR"?"lvapr":""}"><b>${esc(x.question)}</b><div class="note">${esc(x.reason)}</div></div>`;
   const excl=g.skipped.filter(x=>x.reason.includes("AI 안내")).length;
-  $("#gd").innerHTML=`<div class="row"><button class="btn sub" id="backRv">← 뒤로</button><button class="btn" id="readIt">🔊 읽어 주기</button><button class="btn sub" type="button" data-del-doc>이 서류 지우기</button></div>
+  $("#gd").innerHTML=aiBar()+`<div class="row"><button class="btn sub" id="backRv">← 뒤로</button><button class="btn" id="readIt">🔊 읽어 주기</button><button class="btn sub" type="button" data-del-doc>이 서류 지우기</button></div>
     <h1>내 처방 약 주의사항과 안내</h1>${sx}
     <div class="emerg">응급 안내<div>${esc(g.emergency_notice)}</div>${em}${em?`<div class="note" style="margin-top:6px">약마다 허가 문서의 글 형식이 달라서 일부 약만 보여요. 여기에 없는 약도 같은 반응이 적혀 있을 수 있고, 없다고 더 안전하다는 뜻은 아니에요.</div>`:""}</div>
     ${riskBanner(g)}
@@ -640,8 +737,8 @@ async function openGuide(){try{
   if(xq){xq.onchange=()=>{if(xq.dataset.nf&&xq.dataset.nf===xq.value.trim())nfSave(xq.dataset.nf)};let t;xq.oninput=()=>{clearTimeout(t);t=setTimeout(async()=>{
     const v=xq.value.trim(),res=$("#extraRes");if(v.length<2){res.innerHTML="";return}
     try{const r=await j(API+"/drugs/search?q="+encodeURIComponent(v));
-      const rows=(r.results||[]).filter(c=>!EXTRA.some(x=>x.item_seq===c.item_seq)).slice(0,5);
-      xq.dataset.nf=rows.length?"":v;if(/한약|보약|탕약|한방/.test(v)){nfSave(v);try{refreshVisitQs()}catch(e){}}res.innerHTML=rows.map(c=>`<div class="cand" data-s="${esc(c.item_seq)}" data-n="${esc(c.item_name)}"><b>${esc(c.item_name)}</b><div class="note">${esc(c.entp_name||"")} · 성분: ${esc(c.ingredient||"확인할 수 없어요")}</div><button class="btn" style="margin-top:6px">+ 이 약 추가</button></div>`).join("")||nfNote("b",v);
+      const rows=(r.results||[]).filter(c=>!EXTRA.some(x=>x.item_seq===c.item_seq)).slice(0,8);
+      xq.dataset.nf=rows.length?"":v;if(/한약|보약|탕약|한방/.test(v)){nfSave(v);try{refreshVisitQs()}catch(e){}}res.innerHTML=rows.map(c=>`<div class="cand" data-s="${esc(c.item_seq)}" data-n="${esc(c.item_name)}"><b>${esc(c.item_name)}</b>${c.same_ingredient?' <span class="tag plain">같은 성분 다른 제품</span>':""}<div class="note">${esc(c.entp_name||"")} · 성분: ${esc(c.ingredient||"확인할 수 없어요")}</div><button class="btn" style="margin-top:6px">+ 이 약 추가</button></div>`).join("")||nfNote("b",v);
       res.querySelectorAll(".cand").forEach(c=>c.onclick=()=>{if(EXTRA.some(x=>x.item_seq===c.dataset.s))return;EXTRA.push({item_seq:c.dataset.s,item_name:c.dataset.n});saveExtra();openGuide()});
     }catch(e){}},300)}}
   $("#docOpen").onclick=()=>openMoreDoc(g);drawDx();
@@ -754,7 +851,7 @@ async function openChat(){try{
     const oldPrev=$("#prevChat")?$("#prevChat").innerHTML:"",tx=cl.innerHTML.trim();
     if(oldPrev||tx)prevBlock=`<details class="card"><summary><b>이전 상담 내용 (약을 추가하기 전)</b></summary>${oldPrev}${tx}</details>`}}catch(e){}
   window.__chat={doc:DOC,sig,sync:()=>{try{const sv=JSON.parse(sessionStorage.getItem(mqKey)||"[]");if(Array.isArray(sv))sv.forEach(x=>{if(typeof x==="string"&&!myQs.includes(x))myQs.push(x)})}catch(e){}showMyQs()}};
-  $("#chat").innerHTML=`<div class="row"><button class="btn sub" id="backGd2">← 안내서로</button></div>
+  $("#chat").innerHTML=aiBar()+`<div class="row"><button class="btn sub" id="backGd2">← 안내서로</button></div>
     <h1>복약 상담</h1>${dxBanner()}
     ${(window.__grisk&&window.__grisk.ban)?`<div class="sent lvban prio">⚠ 함께 복용하는 것이 금기된 약 처방으로 보여요. 투약 전 약사와 병원에 먼저 문의를 꼭 하셔야 해요.</div>`:""}${(window.__grisk&&window.__grisk.dup)?`<div class="sent lvdup prio">※ 같은 성분의 약을 중복 투약하는 것인지 먼저 문의하고 복용하세요.</div>`:""}${(window.__grisk&&window.__grisk.apr)?`<div class="sent lvapr prio">${esc((window.__g||{}).approval_banner||'')}</div>`:""}
     <div class="card"><h2>상담 기준</h2><div class="fine">올려 주신 처방의 약${EXTRA.length?"과 직접 추가한 약":""}만 살펴보고, 식약처 공식 자료의 원문으로 답해요. 버튼으로 물어봐 주세요.</div>
@@ -802,8 +899,8 @@ async function openChat(){try{
   {const xq=$("#chExtraQ");xq.onchange=()=>{if(xq.dataset.nf&&xq.dataset.nf===xq.value.trim())addNF(xq.dataset.nf)};let t;xq.oninput=()=>{clearTimeout(t);t=setTimeout(async()=>{
     const v=xq.value.trim(),res=$("#chExtraRes");if(v.length<2){res.innerHTML="";return}
     try{const r=await j(API+"/drugs/search?q="+encodeURIComponent(v));
-      const rows=(r.results||[]).filter(c=>!EXTRA.some(x=>x.item_seq===c.item_seq)).slice(0,5);
-      xq.dataset.nf=rows.length?"":v;if(/한약|보약|탕약|한방/.test(v))addNF(v);res.innerHTML=rows.map(c=>`<div class="cand" data-s="${esc(c.item_seq)}" data-n="${esc(c.item_name)}"><b>${esc(c.item_name)}</b><div class="note">${esc(c.entp_name||"")} · 성분: ${esc(c.ingredient||"확인할 수 없어요")}</div><button class="btn" style="margin-top:6px">+ 이 약 추가</button></div>`).join("")||nfNote("c",v);
+      const rows=(r.results||[]).filter(c=>!EXTRA.some(x=>x.item_seq===c.item_seq)).slice(0,8);
+      xq.dataset.nf=rows.length?"":v;if(/한약|보약|탕약|한방/.test(v))addNF(v);res.innerHTML=rows.map(c=>`<div class="cand" data-s="${esc(c.item_seq)}" data-n="${esc(c.item_name)}"><b>${esc(c.item_name)}</b>${c.same_ingredient?' <span class="tag plain">같은 성분 다른 제품</span>':""}<div class="note">${esc(c.entp_name||"")} · 성분: ${esc(c.ingredient||"확인할 수 없어요")}</div><button class="btn" style="margin-top:6px">+ 이 약 추가</button></div>`).join("")||nfNote("c",v);
       res.querySelectorAll(".cand").forEach(c=>c.onclick=()=>{if(EXTRA.some(x=>x.item_seq===c.dataset.s))return;EXTRA.push({item_seq:c.dataset.s,item_name:c.dataset.n});OTHER="yes";saveExtra();openChat()});
     }catch(e){}},300)}}
   $("#backGd2").onclick=()=>{try{refreshVisitQs()}catch(e){}$("#chat").classList.add("hide");$("#gd").classList.remove("hide");window.scrollTo(0,0)};
