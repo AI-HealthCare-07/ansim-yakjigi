@@ -4,7 +4,7 @@
 <style>
 :root{--bg:#FDFBF7;--mint:#D2F2E8;--ink:#2C3E50;--main:#55C1B8;--mainink:#1F2D2B;--warn:#FF8A65;--line:#e4e0d8;--mqbg:#FFF6D6;--mqin:#FFFFFF;--mqedge:#F2D98A;--mqline:#F0B23C}
 @media(prefers-color-scheme:dark){.card.ans{background:#16302a;border-color:#3f8a76}:root{--bg:#1c2428;--mint:#24433c;--ink:#e8eef0;--line:#3a464b;--mqbg:#3d3720;--mqin:#2b3438;--mqedge:#8a7433;--mqline:#d9a441}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,"Apple SD Gothic Neo",sans-serif}
+*{box-sizing:border-box}html,body{overscroll-behavior-y:contain}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,"Apple SD Gothic Neo",sans-serif}
 main{max-width:640px;margin:0 auto;padding:16px}
 h1{font-size:22px;margin:8px 0}h2{font-size:17px;margin:0}
 .card{background:var(--mint);border-radius:14px;padding:14px;margin:12px 0}
@@ -124,6 +124,12 @@ mark.dxhl{background:#fff1a8;color:inherit;text-decoration:underline;text-decora
 
 <script>
 const API="/api/v1";let DOC=null;
+// 12/18: 화면을 그리다 오류가 나도 흰 화면으로 두지 않는다. 위에 알림과 '다시 불러오기'를 보여 준다.
+(()=>{let shown=false;const bar=m=>{if(shown)return;shown=true;const d=document.createElement("div");d.id="fatalBar";
+  d.setAttribute("role","alert");d.style.cssText="position:sticky;top:0;z-index:99;background:#fff4e5;border:1px solid #f0c27b;border-radius:10px;padding:10px 12px;margin:8px auto;max-width:640px;font-size:15px";
+  d.innerHTML='화면을 보여 주다 문제가 생겼어요. <button type="button" class="btn sub" style="margin-left:6px" onclick="location.reload()">다시 불러오기</button>';
+  (document.body||document.documentElement).prepend(d);try{console.error(m)}catch(e){}};
+  window.addEventListener("error",e=>bar(e.message||e));window.addEventListener("unhandledrejection",e=>bar(e.reason||e))})();
 // ---- 로그인 상태: 액세스 토큰(30분)은 이 탭에만 두고, 만료되면 쿠키의 리프레시 토큰(14일)으로 다시 받는다 ----
 let AT=null;try{AT=sessionStorage.getItem("at")}catch(e){}
 function setAT(t){AT=t;try{t?sessionStorage.setItem("at",t):sessionStorage.removeItem("at")}catch(e){}}
