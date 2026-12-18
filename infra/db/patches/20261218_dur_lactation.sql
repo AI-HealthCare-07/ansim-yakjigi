@@ -687,12 +687,25 @@ SELECT DISTINCT ON (e.item_seq)
   JOIN medicine_edi_codes e ON e.edi_code = lpad(t.edi, 9, '0')  -- 원본에서 앞자리 0이 빠진 8자리 코드 보정
  ORDER BY e.item_seq, t.notice_date DESC;
 
--- 확인: 원본 제품 수, 연결된 품목 수, 연결 안 된 제품 수와 목록(사람이 확인)
+-- 이름 보조 연결(12/18): EDI가 우리 DB에 없거나 바뀐 제품은 제품명('_'·'(' 앞부분)이 우리 DB 품목명과 '정확히 같을' 때만 연결한다.
+--   예: 알리덤연질캡슐10밀리그램, 이마벡정100밀리그램, 메게시아현탁액. 앞부분만 같은 다른 약(론서프정15↔150)은 잡지 않는다.
+INSERT INTO dur_api_items (row_hash, dur_type, item_seq, item_name, ingr_code, ingr_name, main_ingr,
+                           prohbt_content, remark, notification_date, entp_name)
+SELECT DISTINCT ON (m.item_seq)
+       md5('수유부주의|' || m.item_seq::text), '수유부주의', m.item_seq::text, t.product, NULL, t.ingr_name, t.ingr_code,
+       NULL, t.note, t.notice_date, t.entp
+  FROM tmp_lactation t
+  JOIN medicines m ON btrim(split_part(m.item_name, '(', 1)) = btrim(split_part(split_part(t.product, '_', 1), '(', 1))
+ WHERE NOT EXISTS (SELECT 1 FROM medicine_edi_codes e WHERE e.edi_code = lpad(t.edi, 9, '0'))
+ ORDER BY m.item_seq, t.notice_date DESC
+ON CONFLICT (row_hash) DO NOTHING;
+
+-- 확인: 원본 제품 수, 연결된 품목 수, EDI·이름 둘 다 안 된 제품 수와 목록(사람이 확인)
 SELECT count(*) AS source_products FROM tmp_lactation;
 SELECT count(*) AS loaded_items FROM dur_api_items WHERE dur_type = '수유부주의';
-SELECT count(*) AS unmatched_products FROM tmp_lactation t
- WHERE NOT EXISTS (SELECT 1 FROM medicine_edi_codes e WHERE e.edi_code = lpad(t.edi, 9, '0'));
-SELECT t.edi, left(t.product, 40) AS product FROM tmp_lactation t
- WHERE NOT EXISTS (SELECT 1 FROM medicine_edi_codes e WHERE e.edi_code = lpad(t.edi, 9, '0')) LIMIT 15;
+SELECT t.edi, left(t.product, 40) AS still_unmatched FROM tmp_lactation t
+ WHERE NOT EXISTS (SELECT 1 FROM medicine_edi_codes e WHERE e.edi_code = lpad(t.edi, 9, '0'))
+   AND NOT EXISTS (SELECT 1 FROM medicines m
+                    WHERE btrim(split_part(m.item_name, '(', 1)) = btrim(split_part(split_part(t.product, '_', 1), '(', 1)));
 
 COMMIT;
