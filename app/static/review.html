@@ -4,7 +4,7 @@
 <style>
 :root{--bg:#FDFBF7;--mint:#D2F2E8;--ink:#2C3E50;--main:#55C1B8;--mainink:#1F2D2B;--warn:#FF8A65;--line:#e4e0d8;--mqbg:#FFF6D6;--mqin:#FFFFFF;--mqedge:#F2D98A;--mqline:#F0B23C}
 @media(prefers-color-scheme:dark){.card.ans{background:#16302a;border-color:#3f8a76}:root{--bg:#1c2428;--mint:#24433c;--ink:#e8eef0;--line:#3a464b;--mqbg:#3d3720;--mqin:#2b3438;--mqedge:#8a7433;--mqline:#d9a441}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,"Apple SD Gothic Neo",sans-serif}
+*{box-sizing:border-box}html,body{overscroll-behavior-y:contain}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,"Apple SD Gothic Neo",sans-serif}
 main{max-width:640px;margin:0 auto;padding:16px}
 h1{font-size:22px;margin:8px 0}h2{font-size:17px;margin:0}
 .card{background:var(--mint);border-radius:14px;padding:14px;margin:12px 0}
@@ -124,6 +124,12 @@ mark.dxhl{background:#fff1a8;color:inherit;text-decoration:underline;text-decora
 
 <script>
 const API="/api/v1";let DOC=null;
+// 12/18: 화면을 그리다 오류가 나도 흰 화면으로 두지 않는다. 위에 알림과 '다시 불러오기'를 보여 준다.
+(()=>{let shown=false;const bar=m=>{if(shown)return;shown=true;const d=document.createElement("div");d.id="fatalBar";
+  d.setAttribute("role","alert");d.style.cssText="position:sticky;top:0;z-index:99;background:#fff4e5;border:1px solid #f0c27b;border-radius:10px;padding:10px 12px;margin:8px auto;max-width:640px;font-size:15px";
+  d.innerHTML='화면을 보여 주다 문제가 생겼어요. <button type="button" class="btn sub" style="margin-left:6px" onclick="location.reload()">다시 불러오기</button>';
+  (document.body||document.documentElement).prepend(d);try{console.error(m)}catch(e){}};
+  window.addEventListener("error",e=>bar(e.message||e));window.addEventListener("unhandledrejection",e=>bar(e.reason||e))})();
 // ---- 로그인 상태: 액세스 토큰(30분)은 이 탭에만 두고, 만료되면 쿠키의 리프레시 토큰(14일)으로 다시 받는다 ----
 let AT=null;try{AT=sessionStorage.getItem("at")}catch(e){}
 function setAT(t){AT=t;try{t?sessionStorage.setItem("at",t):sessionStorage.removeItem("at")}catch(e){}}
@@ -194,7 +200,33 @@ document.addEventListener("DOMContentLoaded",async()=>{
   vShow()});
 async function logout(){try{await fetch(API+"/auth/logout",{method:"POST",credentials:"same-origin"})}catch(e){}setAT(null);try{sessionStorage.clear()}catch(e){}location.reload()}
 document.addEventListener("DOMContentLoaded",()=>{$("#tabIn").onclick=()=>authMode(false);$("#tabUp").onclick=()=>authMode(true);$("#authForm").onsubmit=authSubmit});
-(async()=>{try{const mr=await apiFetch(API+"/documents/member-info");if(!mr.ok){if(mr.status===401)showAuth();return}const m=await mr.json();
+// 이어 보기(12/18): 새로고침해도 보던 서류·화면으로 돌아간다. 이 탭(sessionStorage)에 서류 번호와 화면 이름만 기억한다.
+//  - 지우기·로그아웃·철회는 sessionStorage 를 비우므로 기억도 사라진다. 서류 올리기 화면으로 돌아가면 기억을 지운다.
+//  - 서버가 서류를 못 주면(지움·본인 확인 전 등) 기억을 지우고 처음 화면을 보여 준다.
+const VIEW_KEY="ansim_view",VIEW_MAX_MS=6*60*60*1000;
+function curScreen(){for(const id of ["chat","sch","gd","rv"]){const el=document.getElementById(id);if(el&&!el.classList.contains("hide"))return id}return "up"}
+function saveView(){try{const sc=curScreen();if(sc==="up"||!DOC){sessionStorage.removeItem(VIEW_KEY);return}
+  sessionStorage.setItem(VIEW_KEY,JSON.stringify({doc:DOC,screen:sc,dt:(document.getElementById("dt")||{}).value||null,ts:Date.now()}))}catch(e){}}
+let RESTORING=false;
+async function restoreView(){
+  let v=null;try{v=JSON.parse(sessionStorage.getItem(VIEW_KEY)||"null")}catch(e){}
+  if(!v||!v.doc||DOC||Date.now()-(v.ts||0)>VIEW_MAX_MS){startViewWatch();return}
+  RESTORING=true;
+  try{
+    DOC=v.doc;if(v.dt&&$("#dt"))$("#dt").value=v.dt;
+    await load();
+    if(["gd","sch","chat"].includes(v.screen))await openGuide();
+    if(v.screen==="sch")await openSchedule();
+    if(v.screen==="chat")await openChat();
+  }catch(e){
+    DOC=null;try{sessionStorage.removeItem(VIEW_KEY)}catch(_){}
+    ["#rv","#gd","#sch","#chat"].forEach(x=>$(x)&&$(x).classList.add("hide"));$("#up").classList.remove("hide");
+  }finally{RESTORING=false;startViewWatch();saveView()}
+}
+let viewObs=null;
+function startViewWatch(){if(viewObs)return;viewObs=new MutationObserver(()=>{if(!RESTORING)saveView()});
+  ["up","rv","gd","sch","chat"].forEach(id=>{const el=document.getElementById(id);if(el)viewObs.observe(el,{attributes:true,attributeFilter:["class"]})})}
+(async()=>{try{const mr=await apiFetch(API+"/documents/member-info");if(!mr.ok){if(mr.status===401)showAuth();return}const m=await mr.json();setTimeout(restoreView,0);
   const sex=m.gender_label||"확인 안 됨";
   document.getElementById("memberBar").innerHTML=`<button class="btn sub lo" type="button" onclick="logout()">로그아웃</button><details class="acctm"><summary>개인정보 관리 ▾</summary><div class="acctp"><button class="btn sub" type="button" id="withdrawConsent">건강정보 철회</button><button class="btn sub" type="button" id="withdrawAcct">회원 탈퇴</button><p class="note">철회하거나 탈퇴해서 지운 기록은 되돌릴 수 없고, 철회를 취소할 수도 없어요.</p></div></details><b>로그인 회원</b> ${esc(m.name||"")}님${m.email_masked?` (${esc(m.email_masked)})`:""} · <b>${esc(sex)}</b>${m.birth_year?` · ${esc(String(m.birth_year))}년생`:""}${sex==="남성"?" · 임부 금기 항목은 회색으로 표시돼요":""}`}catch(e){}})();
 const NFC={};
@@ -272,6 +304,7 @@ async function load(){
   if(pre.length)$("#all").onclick=async()=>{try{for(const it of pre)await j(API+`/documents/${DOC}/items/${it.item_id}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({matched_item_seq:it.matched_item_seq})});await load()}catch(e){alert(e.message)}};
   const s=d.summary;$("#sum").textContent=`전체 ${s.total}개 · 확인 필요 ${s.undecided}개`+TIMING;
   $("#done").disabled=s.undecided>0;
+  saveView();
 }
 
 function statusHtml(it){
@@ -403,20 +436,33 @@ const MAX_EXTRA=20;
 const aiKey=x=>"ansim_ai_"+x;function setAI(x,on){try{sessionStorage.setItem(aiKey(x),on?"1":"0")}catch(e){}}
 function AIOK(){try{return sessionStorage.getItem(aiKey(DOC))==="1"}catch(e){return false}}
 const aiQ=()=>AIOK()?"":"?ai=0";
-// 안내서·복약상담 중에 AI 사용을 켜거나 끈다(12/17). 동의 문구는 첫 화면의 [선택] 동의와 같은 것을 그대로 보여 준다.
+// 안내서·복약상담 중에 AI 사용을 고른다(12/17, 12/18 고침). 버튼 두 개로 나눠 지금 선택을 진하게 보여 준다.
+//  - 'AI 없이 원문으로': 동의 내용 없이 바로 끈다(철회 기록).
+//  - 'AI 안내 받기': [선택] 국외 이전 동의를 보여 주고, 체크해야 켠다. 동의 문구는 첫 화면의 것과 같다.
+//  - 바꾸면 화면의 모든 AI 표시(안내서·상담)를 그 자리에서 다시 그린다(상담 화면은 재사용돼 예전 표시가 남던 문제).
 function aiBar(){const on=AIOK();
   return `<div class="sent aibar nohl" style="border-left-color:var(--line,#cfe3dd)"><b>AI 서비스 이용</b> <span class="tag${on?"":" plain"}">${on?"사용 중":"사용 안 함"}</span>
-  <button class="btn sub aitog" type="button" style="margin-left:6px">${on?"AI 안내 그만 받기":"AI 안내 받기"}</button>
-  <div class="fine">${on?"쉬운 약 설명과 상담 답을 AI가 쉬운 말로 옮겨요. 그만 받으면 식약처 원문으로 안내해요.":"지금은 AI 없이 식약처 원문으로 안내해요. 원하면 언제든 AI 안내로 바꿀 수 있어요."}</div><div class="aiform"></div></div>`}
+  <div class="row aichoice" role="group" aria-label="AI 서비스 이용 선택" style="margin-top:6px">
+    <button class="btn${on?"":" sub"} aion" type="button" aria-pressed="${on}">${on?"✓ ":""}AI 안내 받기</button>
+    <button class="btn${on?" sub":""} aioff" type="button" aria-pressed="${!on}">${on?"":"✓ "}AI 없이 원문으로</button></div>
+  <div class="fine">${on?"쉬운 약 설명과 상담 답을 AI가 쉬운 말로 옮겨요. 'AI 없이 원문으로'를 누르면 바로 식약처 원문으로 안내해요.":"지금은 AI 없이 식약처 원문으로 안내해요. 원하면 언제든 'AI 안내 받기'로 바꿀 수 있어요."}</div><div class="aiform"></div></div>`}
+function redrawAiBars(){document.querySelectorAll(".aibar").forEach(b=>{b.outerHTML=aiBar()})}
 async function setAiChoice(on){
   const r=await j(API+`/documents/${DOC}/ai-consent`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({agree:on})});
   setAI(DOC,!!r.ai);
-  if(!$("#gd").classList.contains("hide"))await openGuide();else if(!$("#chat").classList.contains("hide"))await openChat();
+  redrawAiBars();
+  if(!$("#gd").classList.contains("hide"))await openGuide();  // 안내서의 쉬운 설명/원문을 새 선택으로 다시 만든다
+  return !!r.ai;
 }
 document.addEventListener("click",async e=>{
-  const t=e.target.closest(".aitog");if(!t)return;
-  const bar=t.closest(".aibar"),form=bar.querySelector(".aiform");
-  if(AIOK()){t.disabled=true;try{await setAiChoice(false)}catch(err){t.disabled=false;alert("바꾸지 못했어요. 잠시 뒤 다시 해 주세요.")}return}
+  const off=e.target.closest(".aioff"),onb=e.target.closest(".aion");if(!off&&!onb)return;
+  const bar=(off||onb).closest(".aibar"),form=bar.querySelector(".aiform");
+  if(off){
+    if(!AIOK()){form.innerHTML="";return}  // 이미 원문 안내 중
+    bar.querySelectorAll(".aichoice button").forEach(x=>x.disabled=true);
+    try{await setAiChoice(false)}catch(err){bar.querySelectorAll(".aichoice button").forEach(x=>x.disabled=false);alert("바꾸지 못했어요. 잠시 뒤 다시 해 주세요.")}
+    return}
+  if(AIOK())return;  // 이미 AI 안내 중
   const lab=$("#cai")&&$("#cai").closest("label"),dl=lab&&lab.nextElementSibling,det=dl&&dl.nextElementSibling;
   form.innerHTML=`<label><input type="checkbox" class="aiagree"> [선택] AI 서비스 이용 동의(국외 이전)</label>${dl?dl.outerHTML:""}${det&&det.tagName==="DETAILS"?det.outerHTML:""}
     <div class="fine">이미 읽은 서류는 다시 읽지 않아요. 지금부터 쉬운 약 설명과 상담에 AI를 써요.</div><button class="btn aiok" type="button" disabled>동의하고 AI 안내 받기</button> <button class="btn sub aino" type="button">취소</button>`;

@@ -188,3 +188,9 @@ def test_같은_약이_또_올라오면_중복_처방으로_표시():
     g = assemble_guide([_item("1", "가정500밀리그램")], [], dups=[{"kind": "SAMEDRUG", "seqs": ["1"], "label": None}])
     assert g["dup_groups"] and g["dup_groups"][0]["drugs"] == ["가정500밀리그램"]
     assert any(a.get("level") == "DUP" and "중복 처방" in a["question"] for a in g["ask_professional"])
+
+
+def test_lactation_dur_label_and_note():  # 12/18 수유부 주의 적재
+    from app.services.guide_builder import DUR_LABELS, DUR_TYPE_NOTES
+    assert DUR_LABELS["수유부주의"] == "수유부 주의"
+    assert "수유" in DUR_TYPE_NOTES["수유부주의"]
