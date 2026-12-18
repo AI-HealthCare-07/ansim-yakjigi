@@ -403,20 +403,33 @@ const MAX_EXTRA=20;
 const aiKey=x=>"ansim_ai_"+x;function setAI(x,on){try{sessionStorage.setItem(aiKey(x),on?"1":"0")}catch(e){}}
 function AIOK(){try{return sessionStorage.getItem(aiKey(DOC))==="1"}catch(e){return false}}
 const aiQ=()=>AIOK()?"":"?ai=0";
-// 안내서·복약상담 중에 AI 사용을 켜거나 끈다(12/17). 동의 문구는 첫 화면의 [선택] 동의와 같은 것을 그대로 보여 준다.
+// 안내서·복약상담 중에 AI 사용을 고른다(12/17, 12/18 고침). 버튼 두 개로 나눠 지금 선택을 진하게 보여 준다.
+//  - 'AI 없이 원문으로': 동의 내용 없이 바로 끈다(철회 기록).
+//  - 'AI 안내 받기': [선택] 국외 이전 동의를 보여 주고, 체크해야 켠다. 동의 문구는 첫 화면의 것과 같다.
+//  - 바꾸면 화면의 모든 AI 표시(안내서·상담)를 그 자리에서 다시 그린다(상담 화면은 재사용돼 예전 표시가 남던 문제).
 function aiBar(){const on=AIOK();
   return `<div class="sent aibar nohl" style="border-left-color:var(--line,#cfe3dd)"><b>AI 서비스 이용</b> <span class="tag${on?"":" plain"}">${on?"사용 중":"사용 안 함"}</span>
-  <button class="btn sub aitog" type="button" style="margin-left:6px">${on?"AI 안내 그만 받기":"AI 안내 받기"}</button>
-  <div class="fine">${on?"쉬운 약 설명과 상담 답을 AI가 쉬운 말로 옮겨요. 그만 받으면 식약처 원문으로 안내해요.":"지금은 AI 없이 식약처 원문으로 안내해요. 원하면 언제든 AI 안내로 바꿀 수 있어요."}</div><div class="aiform"></div></div>`}
+  <div class="row aichoice" role="group" aria-label="AI 서비스 이용 선택" style="margin-top:6px">
+    <button class="btn${on?"":" sub"} aion" type="button" aria-pressed="${on}">${on?"✓ ":""}AI 안내 받기</button>
+    <button class="btn${on?" sub":""} aioff" type="button" aria-pressed="${!on}">${on?"":"✓ "}AI 없이 원문으로</button></div>
+  <div class="fine">${on?"쉬운 약 설명과 상담 답을 AI가 쉬운 말로 옮겨요. 'AI 없이 원문으로'를 누르면 바로 식약처 원문으로 안내해요.":"지금은 AI 없이 식약처 원문으로 안내해요. 원하면 언제든 'AI 안내 받기'로 바꿀 수 있어요."}</div><div class="aiform"></div></div>`}
+function redrawAiBars(){document.querySelectorAll(".aibar").forEach(b=>{b.outerHTML=aiBar()})}
 async function setAiChoice(on){
   const r=await j(API+`/documents/${DOC}/ai-consent`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({agree:on})});
   setAI(DOC,!!r.ai);
-  if(!$("#gd").classList.contains("hide"))await openGuide();else if(!$("#chat").classList.contains("hide"))await openChat();
+  redrawAiBars();
+  if(!$("#gd").classList.contains("hide"))await openGuide();  // 안내서의 쉬운 설명/원문을 새 선택으로 다시 만든다
+  return !!r.ai;
 }
 document.addEventListener("click",async e=>{
-  const t=e.target.closest(".aitog");if(!t)return;
-  const bar=t.closest(".aibar"),form=bar.querySelector(".aiform");
-  if(AIOK()){t.disabled=true;try{await setAiChoice(false)}catch(err){t.disabled=false;alert("바꾸지 못했어요. 잠시 뒤 다시 해 주세요.")}return}
+  const off=e.target.closest(".aioff"),onb=e.target.closest(".aion");if(!off&&!onb)return;
+  const bar=(off||onb).closest(".aibar"),form=bar.querySelector(".aiform");
+  if(off){
+    if(!AIOK()){form.innerHTML="";return}  // 이미 원문 안내 중
+    bar.querySelectorAll(".aichoice button").forEach(x=>x.disabled=true);
+    try{await setAiChoice(false)}catch(err){bar.querySelectorAll(".aichoice button").forEach(x=>x.disabled=false);alert("바꾸지 못했어요. 잠시 뒤 다시 해 주세요.")}
+    return}
+  if(AIOK())return;  // 이미 AI 안내 중
   const lab=$("#cai")&&$("#cai").closest("label"),dl=lab&&lab.nextElementSibling,det=dl&&dl.nextElementSibling;
   form.innerHTML=`<label><input type="checkbox" class="aiagree"> [선택] AI 서비스 이용 동의(국외 이전)</label>${dl?dl.outerHTML:""}${det&&det.tagName==="DETAILS"?det.outerHTML:""}
     <div class="fine">이미 읽은 서류는 다시 읽지 않아요. 지금부터 쉬운 약 설명과 상담에 AI를 써요.</div><button class="btn aiok" type="button" disabled>동의하고 AI 안내 받기</button> <button class="btn sub aino" type="button">취소</button>`;

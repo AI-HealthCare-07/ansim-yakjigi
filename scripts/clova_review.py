@@ -5,8 +5,8 @@
   - 이어 하기: 결과 파일에 이미 있는 건 다시 보내지 않는다.
   - 속도: --per-hour 로 시간당 건수를 제한한다(기본 600건 = 6초에 1건).
 사용(Mac 터미널, 외부 접속 필요):
-  python3 scripts/clova_review.py models/easy_lora_v2/eval_dedup/scored_etc.jsonl --limit 10
-  python3 scripts/clova_review.py models/easy_lora_v2/eval_dedup/scored_etc.jsonl
+  uv run python scripts/clova_review.py models/easy_lora_v2/eval_dedup/scored_etc.jsonl --limit 10
+  uv run python scripts/clova_review.py models/easy_lora_v2/eval_dedup/scored_etc.jsonl
 결과: 같은 폴더 clova_review/ 에 review_<이름>.jsonl, flagged_<이름>.csv(사람 확인용)
 """
 from __future__ import annotations
@@ -15,12 +15,19 @@ import argparse
 import csv
 import json
 import os
+import ssl
 import sys
 import time
 import urllib.error
 import urllib.request
 import uuid
 from pathlib import Path
+
+try:  # Mac 기본 python3 는 인증서 묶음이 없어 HTTPS 가 실패한다(12/18) → certifi 가 있으면 그것을 쓴다
+    import certifi
+    SSL_CTX = ssl.create_default_context(cafile=certifi.where())
+except ImportError:
+    SSL_CTX = ssl.create_default_context()
 
 URL = "https://clovastudio.stream.ntruss.com/v3/chat-completions/HCX-007"
 PRICE_IN, PRICE_OUT = 1.25, 5.0  # 원 / 1,000토큰 (12/18 요금표, VAT 별도)
@@ -86,7 +93,7 @@ def ask(key: str, src: str, out: str) -> dict:
                  "X-NCP-CLOVASTUDIO-REQUEST-ID": uuid.uuid4().hex})
     for attempt in range(4):
         try:
-            with urllib.request.urlopen(req, timeout=60) as r:
+            with urllib.request.urlopen(req, timeout=60, context=SSL_CTX) as r:
                 d = json.loads(r.read().decode("utf-8"))
             res = d["result"]
             j = json.loads(res["message"]["content"])
@@ -141,6 +148,7 @@ def main() -> None:
     key, gap = api_key(), 3600 / a.per_hour
     tin = tout = 0
     with out_path.open("a", encoding="utf-8") as f:
+        fails = 0
         for i, p in enumerate(todo, 1):
             t0 = time.time()
             r = ask(key, p["source"], p["output"])
@@ -152,6 +160,10 @@ def main() -> None:
             f.flush()
             mark = "" if r["verdict"] == "같음" else f"  ← {r['verdict']} {[x.get('kind') for x in r['problems']]} {r.get('error', '')[:80]}"
             print(f"[{i}/{len(todo)}] {str(p.get('item_name'))[:18]} {p.get('task')}{mark}")
+            fails = fails + 1 if r["verdict"] == "오류" else 0
+            if fails >= 3:
+                print("오류가 3건 연속이라 멈춰요. 위 오류 메시지를 확인하세요.")
+                break
             time.sleep(max(0.0, gap - (time.time() - t0)))
 
     allrec = [json.loads(x) for x in out_path.open(encoding="utf-8")]
