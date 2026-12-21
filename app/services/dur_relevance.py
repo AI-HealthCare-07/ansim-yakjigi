@@ -1,6 +1,6 @@
 """안내서 DUR 표시를 이 회원·이 처방에 맞춘다(12/17). 항목은 지우지 않고(효능군중복 제외) 해당 없으면 회색(muted)으로 둔다.
 - 효능군중복: 이 처방에 같은 효능군 약이 실제로 둘 이상 있을 때만 약 옆에 표시한다. 혼자 있으면 '겹침'이 아니므로 뺀다.
-- 임부금기: 남성이면 회색. 여성은 나이와 관계없이 그대로 보여 준다(12/21 결정. DUR은 나이로 끄지 않고 가임기 여성에게 임신 여부를 묻게 함).
+- 임부금기: 남성이면 회색. 여성은 나이와 관계없이 다른 항목과 같은 기본 표시(12/21 결정).
 - 특정연령대금기: DUR의 연령 금기는 소아·청소년 대상이라 성인(19세 이상)이면 회색.
 - 노인주의: 65세 미만이면 회색, 65세 이상이면 문장이 없어도 "해당돼요"로 강조.
 """
@@ -48,6 +48,8 @@ def adjust(items: list[dict], dups: list[dict], sex: str | None, age: int | None
             kind, note = _relevance(t, male, age)
             if kind == "muted":
                 d["muted"], d["mute_note"] = True, note
+            elif kind == "plain":
+                d["plain"], d["plain_note"] = True, note
             elif kind == "applies":  # 해당하면 DUR 문장이 없어도 따로 강조(12/17 한소망 69세)
                 d["applies"], d["apply_note"] = True, note
             kept.append(d)

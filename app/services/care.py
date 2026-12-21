@@ -149,7 +149,47 @@ def validate_link(req: LinkRequest, today: date | None = None) -> dict:
             except ValueError:
                 raise CareError("CARE_NOTIFY_PHONE", "알림 받을 가족의 휴대전화번호를 확인해 주세요.")
     out["relation"] = req.relation
+    if not name:  # 12/21: 대리인과 기록 주인이 헷갈리지 않게 이름을 꼭 받는다
+        raise CareError("CARE_NAME", "이분의 이름을 넣어 주세요.")
     return out
+
+
+def validate_subject_update(link_type: str, birth_date: date, gender: str, name: str | None,
+                            today: date | None = None) -> dict:
+    """이분 정보 고치기(12/21, 개인정보 보호법 제36조 정정). 등록 유형의 나이 조건을 다시 확인한다."""
+    today = today or _today()
+    if link_type not in ("CHILD", "WARD", "ASSIST"):
+        raise CareError("CARE_UPDATE_TYPE", "함께 보기로 연결된 분의 정보는 그분 본인 계정에서 고쳐야 해요.", 403)
+    if gender not in ("M", "F", "OTHER"):
+        raise CareError("CARE_GENDER", "성별을 골라 주세요.")
+    if birth_date > today:
+        raise CareError("CARE_BIRTH", "생년월일을 확인해 주세요.")
+    age = age_on(birth_date, today)
+    if link_type == "CHILD" and age >= 14:
+        raise CareError("CARE_CHILD_AGE", "고친 생년월일로는 만 14세 이상이에요. 만 14세 이상은 본인이 직접 가입하고 '함께 보기'로 연결해 주세요.")
+    if link_type == "WARD" and age < 19:
+        raise CareError("CARE_WARD_AGE", "고친 생년월일로는 미성년자예요. 미성년자는 '자녀 등록'으로 다시 등록해 주세요.")
+    if link_type == "ASSIST" and age < 14:
+        raise CareError("CARE_ASSIST_AGE", "고친 생년월일로는 만 14세 미만이에요. '자녀 등록'으로 다시 등록해 주세요.")
+    nm = (name or "").strip()[:20]
+    if not nm:
+        raise CareError("CARE_NAME", "이분의 이름을 넣어 주세요.")
+    return {"birth_year": birth_date.year, "gender": gender, "name": nm}
+
+
+async def update_subject(manager_id: int, subject_id: int, birth_date: date, gender: str, name: str | None) -> dict:
+    """등록한 보호자만, 로그인 없는 이분(is_managed)의 이름·성별·출생 연도를 고친다. 고친 일은 열람·수정 기록에 남긴다."""
+    link = await active_link(manager_id, subject_id)
+    if not link:
+        raise CareError("CARE_NOT_FOUND", "이분의 정보를 고칠 수 있는 연결이 없어요.", 404)
+    v = validate_subject_update(link["link_type"], birth_date, gender, name)
+    rows = await _conn().execute_query_dict(
+        "UPDATE users SET name = $2, gender = $3, birth_year = $4 WHERE user_id = $1 AND is_managed RETURNING user_id",
+        [subject_id, v["name"], v["gender"], v["birth_year"]])
+    if not rows:
+        raise CareError("CARE_UPDATE_TYPE", "본인 계정이 있는 분의 정보는 그분 본인이 고쳐야 해요.", 403)
+    await log_access(link["care_link_id"], manager_id, subject_id, "PATCH", "이분 정보 고치기")
+    return {"updated": True, **v}
 
 
 def turned_14(birth_year: int, today: date | None = None) -> bool:
