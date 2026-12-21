@@ -247,16 +247,19 @@ async def member_info(uid: CurrentUserId):
     """화면 위쪽에 보여 줄 로그인 회원 정보(이름·성별·출생 연도). 서류와 비교하는 기준이 이 회원이다."""
     from tortoise import connections
     rows = await connections.get("default").execute_query_dict(
-        "SELECT name, birth_year, gender, email FROM users WHERE user_id = $1", [uid])
+        "SELECT name, birth_year, gender, email, phone FROM users WHERE user_id = $1", [uid])
     if not rows:
-        return {"name": None, "gender": None, "gender_label": "확인 안 됨", "birth_year": None, "email_masked": None}
+        return {"name": None, "gender": None, "gender_label": "확인 안 됨", "birth_year": None, "email_masked": None, "phone_masked": None}
     r = rows[0]
     g = str(r["gender"] or "").upper()
     label = "남성" if g in ("M", "MALE") else "여성" if g in ("F", "FEMALE") else "확인 안 됨"
     em = str(r["email"] or "")
     local, _, dom = em.partition("@")
     masked = (local[:2] + "***@" + dom) if dom else None  # 같은 이름의 다른 계정과 구분하도록 이메일 앞부분만 보여 준다
-    return {"name": r["name"], "gender": g or None, "gender_label": label, "birth_year": r["birth_year"], "email_masked": masked}
+    ph = str(r.get("phone") or "")
+    ph_masked = (ph[:3] + "-****-" + ph[-4:]) if len(ph) >= 10 else None  # 전화번호는 앞 3자리·끝 4자리만
+    return {"name": r["name"], "gender": g or None, "gender_label": label, "birth_year": r["birth_year"],
+            "email_masked": masked, "phone_masked": ph_masked}
 
 
 @document_router.get("/{document_id}/same-rx/{other_id}")

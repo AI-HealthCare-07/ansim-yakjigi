@@ -22,14 +22,16 @@ class UserRepository:
 
     async def create_user(
         self,
-        email: str | EmailStr,
+        email: str | EmailStr | None,
         hashed_password: str,
         name: str,
         gender: Gender,
         birth_year: int,
+        phone: str | None = None,
     ) -> User:
         return await self._model.create(
             email=email,
+            phone=phone,
             hashed_password=hashed_password,
             name=name,
             gender=gender,
@@ -41,6 +43,12 @@ class UserRepository:
 
     async def exists_by_email(self, email: str) -> bool:
         return await self._model.filter(email=email).exists()
+
+    async def get_user_by_phone(self, phone: str) -> User | None:
+        return await self._model.get_or_none(phone=phone)
+
+    async def exists_by_phone(self, phone: str) -> bool:
+        return await self._model.filter(phone=phone).exists()
 
     async def update_last_login(self, user_id: int) -> None:
         await self._model.filter(id=user_id).update(last_login=datetime.now(config.TIMEZONE))
