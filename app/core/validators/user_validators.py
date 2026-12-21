@@ -42,6 +42,17 @@ def validate_phone_number(phone_number: str) -> str:
     return phone_number
 
 
+def normalize_phone(phone: str) -> str:
+    """휴대전화번호를 숫자 11자리(또는 10자리) 형태로 바꾼다. 하이픈·빈칸·국가번호(+82)는 허용한다.
+    예: '010-1234-5678', '010 1234 5678', '+82 10-1234-5678' → '01012345678'"""
+    digits = re.sub(r"[^0-9]", "", str(phone or ""))
+    if digits.startswith("82") and len(digits) in (11, 12):
+        digits = "0" + digits[2:]
+    if not re.fullmatch(r"01[016789][0-9]{7,8}", digits):
+        raise ValueError("휴대전화번호 형식이 올바르지 않습니다. 예: 010-1234-5678")
+    return digits
+
+
 def validate_birthday(birthday: date | str) -> date:
     if isinstance(birthday, str):
         try:

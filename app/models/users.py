@@ -13,7 +13,8 @@ class User(models.Model):
     """infra/db/schema.sql 의 users 테이블과 같은 열 이름을 쓴다(source_field로 연결)."""
 
     id = fields.BigIntField(primary_key=True, source_field="user_id")
-    email = fields.CharField(max_length=40)
+    email = fields.CharField(max_length=40, null=True)  # 전화번호로만 가입하면 비어 있다(12/20)
+    phone = fields.CharField(max_length=11, null=True, unique=True)  # 숫자만 저장(예: 01012345678)
     hashed_password = fields.CharField(max_length=128, null=True, source_field="password_hash")
     birth_year = fields.SmallIntField()
     name = fields.CharField(max_length=20, null=True)

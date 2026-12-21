@@ -23,7 +23,8 @@ class UserUpdateRequest(BaseModel):
 class UserInfoResponse(BaseSerializerModel):
     id: int
     name: str
-    email: str
+    email: str | None = None
+    phone: str | None = None
     birth_year: int
     gender: Gender | None = None
     created_at: datetime

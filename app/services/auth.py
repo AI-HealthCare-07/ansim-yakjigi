@@ -17,14 +17,19 @@ class AuthService:
         self.jwt_service = JwtService()
 
     async def signup(self, data: SignUpRequest) -> User:
-        email = str(data.email).lower()
-        # 이메일 중복 체크
-        await self.check_email_exists(email)
+        # 이메일 또는 휴대전화번호 중 하나로 가입한다(DTO에서 하나만 오도록 검사함)
+        email = str(data.email).lower() if data.email else None
+        phone = data.phone or None
+        if email:
+            await self.check_email_exists(email)
+        if phone:
+            await self.check_phone_exists(phone)
 
         # 유저 생성
         async with in_transaction():
             user = await self.user_repo.create_user(
                 email=email,
+                phone=phone,
                 hashed_password=hash_password(data.password),  # 해시화된 비밀번호를 사용
                 name=data.name,
                 gender=data.gender,
@@ -34,19 +39,19 @@ class AuthService:
             return user
 
     async def authenticate(self, data: LoginRequest) -> User:
-        # 이메일로 사용자 조회
-        email = str(data.email).lower()
-        user = await self.user_repo.get_user_by_email(email)
+        # 이메일 또는 휴대전화번호로 사용자 조회
+        if data.phone:
+            user = await self.user_repo.get_user_by_phone(data.phone)
+            fail = "휴대전화번호 또는 비밀번호가 올바르지 않습니다."
+        else:
+            user = await self.user_repo.get_user_by_email(str(data.email).lower())
+            fail = "이메일 또는 비밀번호가 올바르지 않습니다."
         if not user:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST, detail="이메일 또는 비밀번호가 올바르지 않습니다."
-            )
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=fail)
 
         # 비밀번호 검증
         if not user.hashed_password or not verify_password(data.password, user.hashed_password):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST, detail="이메일 또는 비밀번호가 올바르지 않습니다."
-            )
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=fail)
 
         # 활성 사용자 체크
         if not user.is_active:
@@ -61,3 +66,7 @@ class AuthService:
     async def check_email_exists(self, email: str | EmailStr) -> None:
         if await self.user_repo.exists_by_email(email):
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="이미 사용중인 이메일입니다.")
+
+    async def check_phone_exists(self, phone: str) -> None:
+        if await self.user_repo.exists_by_phone(phone):
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="이미 가입된 휴대전화번호입니다.")
