@@ -17,6 +17,12 @@ async def upload_document(uid: CurrentUserId,
     consent_health_sensitive: bool = Form(False),
     consent_ai: bool = Form(False),  # [선택] AI 사용(국외 이전) 동의
 ):
+    care_ctx = getattr(request.state, "care", None)
+    if care_ctx and consent_ai:
+        from app.services.care_scope import ai_allowed
+        if not ai_allowed(care_ctx["scope"]):  # 12/21: AI(국외 이전)는 본인·법정대리인·후견인만 정한다
+            return JSONResponse(status_code=403, content={"error_code": "CARE_NO_AI",
+                                "message": "AI 사용은 본인(또는 법정대리인·후견인)만 정할 수 있어요. AI 없이 올려 주세요."})
     raw = await file.read(MAX_BYTES + 1)  # 20MB를 넘는지만 알면 되므로 그 이상은 읽지 않는다
     try:
         return await save_upload(

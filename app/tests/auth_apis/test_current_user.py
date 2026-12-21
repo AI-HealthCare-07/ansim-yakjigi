@@ -5,7 +5,7 @@ from fastapi import HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
 from tortoise.contrib.test import TestCase
 
-from app.dependencies.security import DEMO_USER_ID, current_user_id
+from app.dependencies.security import DEMO_USER_ID, current_actor_id as current_user_id  # 12/21: 본인 확인은 current_actor_id
 from app.models.users import User
 from app.services.jwt import JwtService
 
