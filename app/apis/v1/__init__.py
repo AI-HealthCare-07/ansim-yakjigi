@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from app.apis.v1.auth_routers import auth_router
+from app.apis.v1.care_routers import care_router
 from app.apis.v1.chat_routers import chat_router
 from app.apis.v1.document_routers import document_router
 from app.apis.v1.guide_routers import guide_router
@@ -19,3 +20,4 @@ v1_routers.include_router(review_router)
 v1_routers.include_router(guide_router)
 v1_routers.include_router(chat_router)
 v1_routers.include_router(drug_router)
+v1_routers.include_router(care_router)

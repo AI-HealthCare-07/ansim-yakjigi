@@ -21,6 +21,7 @@ class User(models.Model):
     gender = fields.CharEnumField(enum_type=Gender, null=True, max_length=5)
     status = fields.CharField(max_length=10, default="ACTIVE")
     is_demo = fields.BooleanField(default=False)
+    is_managed = fields.BooleanField(default=False)  # 12/21: 로그인 없이 보호자가 관리하는 대상자(care_links)
     last_login = fields.DatetimeField(null=True, source_field="last_login_at")
     created_at = fields.DatetimeField(auto_now_add=True)
     updated_at = fields.DatetimeField(auto_now=True)
