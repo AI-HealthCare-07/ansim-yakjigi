@@ -16,7 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 ALLOW = {  # 테스트용을 언급해도 되는 파일(차단·기록용)
     "scripts/data_guard.py", "scripts/check_test_isolation.py", "scripts/build_synthetic_v2.py",
-    "docs/review/data_split_policy_261127.md", "docs/plan_261127.md", "docs/2026-11-26.md",
+    "docs/review/data_split_policy_261127.md", "docs/plan_261127.md", "docs/개발일정_2026-11-26.md",
     "docs/review/decision_261127_classification_principle.md", "docs/review/data_inventory_261127.md",
 }
 SKIP_DIRS = {".venv", ".git", "node_modules", "data", "__pycache__"}
