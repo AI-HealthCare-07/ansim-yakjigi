@@ -54,8 +54,10 @@ async def withdraw_user(uid: int) -> bool:
     try:
         async with in_transaction() as tx:
             await tx.execute_query_dict("SELECT set_config('app.hash_pepper', $1, true)", [pepper])
+            from app.services.care import delete_orphans_of
+            care_paths = await delete_orphans_of(tx, uid)  # 이 회원만 관리하던 자녀·피후견인·가족 기록
             rows = await tx.execute_query_dict("SELECT fn_withdraw_user($1) AS p", [uid])
-            paths = (rows[0]["p"] if rows else None) or []
+            paths = ((rows[0]["p"] if rows else None) or []) + care_paths
     except Exception as e:  # noqa: BLE001
         if "USER_NOT_FOUND" in str(e):
             return False

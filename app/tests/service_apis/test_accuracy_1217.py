@@ -96,3 +96,14 @@ def test_noai_first_keeps_decimal():
     from app.apis.v1.guide_routers import _first
 
     assert _first("1회 0.5 mg을 먹습니다.이 약은 두통에 씁니다. 술은 피하세요.", 2) == "1회 0.5 mg을 먹습니다. 이 약은 두통에 씁니다."
+
+
+def test_pregnancy_items_for_women_never_muted():
+    """12/21: 여성은 나이와 관계없이 임부 금기를 그대로 보여 준다. 남성만 회색."""
+    from app.services.dur_relevance import _relevance
+    assert _relevance("임부금기", False, 7)[0] != "muted"
+    assert _relevance("임부금기", False, 10)[0] != "muted"
+    assert _relevance("임부금기", False, None)[0] != "muted"
+    assert _relevance("임부금기", True, 30)[0] == "muted"
+    assert _relevance("임부금기", False, 85)[0] is None  # 고령 여성도 기본 표시(회색 아님)
+    assert _relevance("임부금기", False, 64)[0] is None

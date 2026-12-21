@@ -17,6 +17,12 @@ async def upload_document(uid: CurrentUserId,
     consent_health_sensitive: bool = Form(False),
     consent_ai: bool = Form(False),  # [선택] AI 사용(국외 이전) 동의
 ):
+    care_ctx = getattr(request.state, "care", None)
+    if care_ctx and consent_ai:
+        from app.services.care_scope import ai_allowed
+        if not ai_allowed(care_ctx["scope"]):  # 12/21: AI(국외 이전)는 본인·법정대리인·후견인만 정한다
+            return JSONResponse(status_code=403, content={"error_code": "CARE_NO_AI",
+                                "message": "AI 사용은 본인(또는 법정대리인·후견인)만 정할 수 있어요. AI 없이 올려 주세요."})
     raw = await file.read(MAX_BYTES + 1)  # 20MB를 넘는지만 알면 되므로 그 이상은 읽지 않는다
     try:
         return await save_upload(
@@ -247,16 +253,19 @@ async def member_info(uid: CurrentUserId):
     """화면 위쪽에 보여 줄 로그인 회원 정보(이름·성별·출생 연도). 서류와 비교하는 기준이 이 회원이다."""
     from tortoise import connections
     rows = await connections.get("default").execute_query_dict(
-        "SELECT name, birth_year, gender, email FROM users WHERE user_id = $1", [uid])
+        "SELECT name, birth_year, gender, email, phone FROM users WHERE user_id = $1", [uid])
     if not rows:
-        return {"name": None, "gender": None, "gender_label": "확인 안 됨", "birth_year": None, "email_masked": None}
+        return {"name": None, "gender": None, "gender_label": "확인 안 됨", "birth_year": None, "email_masked": None, "phone_masked": None}
     r = rows[0]
     g = str(r["gender"] or "").upper()
     label = "남성" if g in ("M", "MALE") else "여성" if g in ("F", "FEMALE") else "확인 안 됨"
     em = str(r["email"] or "")
     local, _, dom = em.partition("@")
     masked = (local[:2] + "***@" + dom) if dom else None  # 같은 이름의 다른 계정과 구분하도록 이메일 앞부분만 보여 준다
-    return {"name": r["name"], "gender": g or None, "gender_label": label, "birth_year": r["birth_year"], "email_masked": masked}
+    ph = str(r.get("phone") or "")
+    ph_masked = (ph[:3] + "-****-" + ph[-4:]) if len(ph) >= 10 else None  # 전화번호는 앞 3자리·끝 4자리만
+    return {"name": r["name"], "gender": g or None, "gender_label": label, "birth_year": r["birth_year"],
+            "email_masked": masked, "phone_masked": ph_masked}
 
 
 @document_router.get("/{document_id}/same-rx/{other_id}")
