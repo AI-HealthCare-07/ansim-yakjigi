@@ -114,6 +114,21 @@ async def revoke_link(uid: CurrentActorId, link_id: int, report: str | None = No
                                                       "detail": "서버 설정이 끝나지 않아 지금은 처리할 수 없어요."})
 
 
+class SubjectUpdateBody(BaseModel):
+    birth_date: date
+    gender: Literal["M", "F", "OTHER"]
+    name: str | None = Field(None, max_length=20)
+
+
+@care_router.patch("/subjects/{subject_id}")
+async def update_subject(uid: CurrentActorId, subject_id: int, body: SubjectUpdateBody):
+    """이분 정보 고치기(이름·성별·생년월일). 등록한 보호자만, 로그인 없는 이분만."""
+    try:
+        return await care.update_subject(uid, subject_id, body.birth_date, body.gender, body.name)
+    except care.CareError as e:
+        return _err(e)
+
+
 @care_router.get("/my-access-logs")
 async def my_access_logs(uid: CurrentActorId):
     """나의 기록을 본 사람과 한 일(본인 계정)."""

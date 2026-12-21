@@ -64,7 +64,7 @@ def test_action_labels():
 
 # ---------------------------------------------------------------- 입력 검사
 def _child(**kw):
-    base = dict(link_type="CHILD", relation="부모", birth_date=date(2019, 5, 1), gender="F",
+    base = dict(link_type="CHILD", name="시험", relation="부모", birth_date=date(2019, 5, 1), gender="F",
                 attest=True, phone_auth_demo=True)
     base.update(kw)
     return LinkRequest(**base)
@@ -93,7 +93,7 @@ def test_child_day_before_14_ok():
 
 
 def _ward(**kw):
-    base = dict(link_type="WARD", relation="성년후견인", birth_date=date(1940, 3, 3), gender="M",
+    base = dict(link_type="WARD", name="시험", relation="성년후견인", birth_date=date(1940, 3, 3), gender="M",
                 attest=True, phone_auth_demo=True, health_scope_attest=True)
     base.update(kw)
     return LinkRequest(**base)
@@ -117,7 +117,7 @@ def test_ward_rejects(kw, code):
 
 
 def _assist(**kw):
-    base = dict(link_type="ASSIST", relation="자녀", birth_date=date(1945, 7, 7), gender="F",
+    base = dict(link_type="ASSIST", name="시험", relation="자녀", birth_date=date(1945, 7, 7), gender="F",
                 attest=True, signature_path=SIG)
     base.update(kw)
     return LinkRequest(**base)
@@ -157,3 +157,41 @@ def test_turned_14_and_code():
     assert care.turned_14(2012, TODAY) and not care.turned_14(2013, TODAY)
     c = care.new_code()
     assert len(c) == 6 and c.isdigit() and care.hash_code(c) != care.hash_code("000000" if c != "000000" else "111111")
+
+
+# 12/21 이분 정보 고치기
+def test_subject_update_age_rules():
+    from datetime import date as _d
+    from app.services.care import CareError, validate_subject_update
+    today = _d(2026, 12, 21)
+    assert validate_subject_update("CHILD", _d(2019, 5, 8), "F", " 양서윤 ", today) == {"birth_year": 2019, "gender": "F", "name": "양서윤"}
+    for t, b in (("CHILD", _d(2010, 1, 1)), ("WARD", _d(2010, 1, 1)), ("ASSIST", _d(2019, 1, 1))):
+        try:
+            validate_subject_update(t, b, "F", None, today)
+            raise AssertionError(t)
+        except CareError:
+            pass
+    try:
+        validate_subject_update("SHARE", _d(1962, 12, 3), "M", None, today)
+        raise AssertionError("share")
+    except CareError as e:
+        assert e.status == 403
+    try:
+        validate_subject_update("WARD", _d(2027, 1, 1), "F", None, today)
+        raise AssertionError("future")
+    except CareError as e:
+        assert e.code == "CARE_BIRTH"
+
+
+def test_name_required():
+    from app.services.care import CareError, validate_subject_update
+    try:
+        validate_link(_child(name="  "))
+        raise AssertionError("link")
+    except CareError as e:
+        assert e.code == "CARE_NAME"
+    try:
+        validate_subject_update("CHILD", date(2019, 5, 8), "F", None, date(2026, 12, 21))
+        raise AssertionError("update")
+    except CareError as e:
+        assert e.code == "CARE_NAME"

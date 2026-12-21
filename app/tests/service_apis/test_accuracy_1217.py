@@ -105,3 +105,5 @@ def test_pregnancy_items_for_women_never_muted():
     assert _relevance("임부금기", False, 10)[0] != "muted"
     assert _relevance("임부금기", False, None)[0] != "muted"
     assert _relevance("임부금기", True, 30)[0] == "muted"
+    assert _relevance("임부금기", False, 85)[0] is None  # 고령 여성도 기본 표시(회색 아님)
+    assert _relevance("임부금기", False, 64)[0] is None
