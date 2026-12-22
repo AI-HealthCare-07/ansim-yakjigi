@@ -1112,4 +1112,4 @@
 | POST | `/reports` | `kind`(DRUG_INFO·SERVICE), `screen`(GUIDE·EASY·SCHEDULE·CHAT·OTHER), `content`(5~1,000자), `document_id`·`item_seq`·`drug_name`(DRUG_INFO만, 선택) | 201 `{report_id, status, status_label}`. 하루 5건 초과 429 `REPORT_LIMIT`, 같은 내용 하루 2번째 409 `REPORT_DUP`. 본인(또는 돌보는 가족)의 서류가 아니면 서류 연결 없이 접수 |
 | GET | `/reports/mine` | — | 최근 50건 `{reports: [{report_id, kind_label, drug_name, content, status_label, created_at}]}`. 처리 상태: 접수·확인 중·수정함·원문과 같음 |
 
-화면 배치: 안내서·복약 시간표·복약 상담 화면 맨 아래 작은 글씨 링크(의약품 정보 오류 신고), 계정 메뉴 '내 정보·고객센터 → 서비스 불편 신고'(서비스 불편만 접수, 처리 상태 조회). 두 창 모두 아래에 '의약품 부작용 신고 방법 보기' 한 줄 안내.
+화면 배치: 안내서·복약 시간표·복약 상담 화면 맨 아래 작은 글씨 링크(의약품 정보 오류 신고), 계정 메뉴 '내 정보·고객센터 → 서비스 불편 신고'(서비스 불편만 접수, 처리 상태 조회). '의약품 부작용 신고 방법 보기'는 약 화면(안내서·시간표·상담) 아래와 의약품 정보 오류 신고 창 아래에만 둔다. 처리 상태 목록은 보낸 신고가 있을 때만 보인다.
