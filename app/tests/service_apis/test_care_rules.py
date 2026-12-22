@@ -195,3 +195,18 @@ def test_name_required():
         raise AssertionError("update")
     except CareError as e:
         assert e.code == "CARE_NAME"
+
+
+def test_share_code_wrong_attempt_is_saved_outside_transaction():
+    """12/22 가상 이용자 시험(P44)에서 발견: 틀린 번호를 넣으면 503이 나고 틀린 횟수가 저장되지 않았다.
+    원인 ① 같은 SQL 값($2)을 SMALLINT 저장과 비교에 함께 써서 형식 오류, ② 거래 안에서 오류를 내 저장이 함께 취소됨."""
+    import inspect
+
+    from app.services import care
+
+    src = inspect.getsource(care.accept_share_code)
+    assert "CASE WHEN $2 >= $3" not in src
+    assert "except _WrongCode:" in src
+    after = src.split("except _WrongCode:", 1)[1]
+    assert "UPDATE care_share_codes SET failed_attempts" in after  # 거래가 취소된 뒤 따로 저장
+    assert care.CODE_MAX_FAILS == 5
