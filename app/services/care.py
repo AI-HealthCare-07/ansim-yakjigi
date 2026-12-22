@@ -35,6 +35,10 @@ ASSIST_RELATIONS = ("자녀", "배우자", "형제자매", "손자녀", "기타 
 FACILITY_TYPES = ("PHARMACY", "HEALTH_CENTER", "CLINIC")
 
 
+class _WrongCode(Exception):
+    """함께 보기 번호가 틀림(거래를 되돌린 뒤 틀린 횟수만 따로 저장한다)."""
+
+
 class CareError(Exception):
     def __init__(self, code: str, message: str, status: int = 400):
         super().__init__(message)
@@ -282,47 +286,52 @@ async def accept_share_code(manager_id: int, subject_login: str, code: str, rela
         raise CareError("CARE_CODE", "함께 보기 번호 6자리를 넣어 주세요.")
     relation = (relation or "").strip()[:20] or "가족"
     from tortoise.transactions import in_transaction
-    async with in_transaction() as tx:
-        if "@" in login:
-            s = await tx.execute_query_dict("SELECT user_id FROM users WHERE lower(email) = lower($1)", [login])
-        else:
-            try:
-                s = await tx.execute_query_dict("SELECT user_id FROM users WHERE phone = $1", [normalize_phone(login)])
-            except ValueError:
-                s = []
-        if not s:
-            raise CareError("CARE_CODE", "번호가 맞지 않거나 시간이 지났어요. 본인에게 새 번호를 받아 주세요.")
-        subject_id = int(s[0]["user_id"])
-        if subject_id == manager_id:
-            raise CareError("CARE_SELF", "본인을 등록할 수는 없어요.")
-        c = await tx.execute_query_dict(
-            "SELECT care_share_code_id, code_hash, scope, failed_attempts FROM care_share_codes "
-            "WHERE subject_user_id = $1 AND used_at IS NULL AND expires_at > now() ORDER BY created_at DESC LIMIT 1",
-            [subject_id])
-        if not c:
-            raise CareError("CARE_CODE", "번호가 맞지 않거나 시간이 지났어요. 본인에게 새 번호를 받아 주세요.")
-        row = c[0]
-        if not secrets.compare_digest(row["code_hash"], hash_code(code)):
-            fails = int(row["failed_attempts"]) + 1
-            await tx.execute_query_dict(
-                "UPDATE care_share_codes SET failed_attempts = $2, used_at = CASE WHEN $2 >= $3 THEN now() END "
-                "WHERE care_share_code_id = $1", [row["care_share_code_id"], fails, CODE_MAX_FAILS])
-            raise CareError("CARE_CODE", "번호가 맞지 않거나 시간이 지났어요. 본인에게 새 번호를 받아 주세요.")
-        if await _count_active(tx, manager_id, "SHARE") >= LIMITS["SHARE"]:
-            raise CareError("CARE_LIMIT", f"함께 보기는 최대 {LIMITS['SHARE']}명까지 연결할 수 있어요.")
-        viewers = await tx.execute_query_dict(
-            "SELECT count(*) AS n FROM care_links WHERE subject_user_id = $1 AND link_type = 'SHARE' AND status = 'ACTIVE'",
-            [subject_id])
-        if int(viewers[0]["n"]) >= LIMITS["SHARE"]:
-            raise CareError("CARE_LIMIT", "한 사람을 함께 볼 수 있는 가족은 최대 5명이에요.")
-        await tx.execute_query_dict("UPDATE care_share_codes SET used_at = now() WHERE care_share_code_id = $1",
-                                    [row["care_share_code_id"]])
-        r = await tx.execute_query_dict(
-            "INSERT INTO care_links (manager_user_id, subject_user_id, link_type, relation, scope, consent_by, "
-            "consent_method, attested_at, expires_at) VALUES ($1,$2,'SHARE',$3,$4,'SELF','SHARE_CODE',now(),"
-            f"now() + interval '{EXPIRE_DAYS['SHARE']} days') RETURNING care_link_id",
-            [manager_id, subject_id, relation, row["scope"]])
-        await _consent(tx, subject_id, None, "CARE_SELF", user_agent)
+    wrong = None
+    try:
+        async with in_transaction() as tx:
+            if "@" in login:
+                s = await tx.execute_query_dict("SELECT user_id FROM users WHERE lower(email) = lower($1)", [login])
+            else:
+                try:
+                    s = await tx.execute_query_dict("SELECT user_id FROM users WHERE phone = $1", [normalize_phone(login)])
+                except ValueError:
+                    s = []
+            if not s:
+                raise CareError("CARE_CODE", "번호가 맞지 않거나 시간이 지났어요. 본인에게 새 번호를 받아 주세요.")
+            subject_id = int(s[0]["user_id"])
+            if subject_id == manager_id:
+                raise CareError("CARE_SELF", "본인을 등록할 수는 없어요.")
+            c = await tx.execute_query_dict(
+                "SELECT care_share_code_id, code_hash, scope, failed_attempts FROM care_share_codes "
+                "WHERE subject_user_id = $1 AND used_at IS NULL AND expires_at > now() ORDER BY created_at DESC LIMIT 1",
+                [subject_id])
+            if not c:
+                raise CareError("CARE_CODE", "번호가 맞지 않거나 시간이 지났어요. 본인에게 새 번호를 받아 주세요.")
+            row = c[0]
+            if not secrets.compare_digest(row["code_hash"], hash_code(code)):
+                wrong = (int(row["care_share_code_id"]), int(row["failed_attempts"]) + 1)
+                raise _WrongCode
+            if await _count_active(tx, manager_id, "SHARE") >= LIMITS["SHARE"]:
+                raise CareError("CARE_LIMIT", f"함께 보기는 최대 {LIMITS['SHARE']}명까지 연결할 수 있어요.")
+            viewers = await tx.execute_query_dict(
+                "SELECT count(*) AS n FROM care_links WHERE subject_user_id = $1 AND link_type = 'SHARE' AND status = 'ACTIVE'",
+                [subject_id])
+            if int(viewers[0]["n"]) >= LIMITS["SHARE"]:
+                raise CareError("CARE_LIMIT", "한 사람을 함께 볼 수 있는 가족은 최대 5명이에요.")
+            await tx.execute_query_dict("UPDATE care_share_codes SET used_at = now() WHERE care_share_code_id = $1",
+                                        [row["care_share_code_id"]])
+            r = await tx.execute_query_dict(
+                "INSERT INTO care_links (manager_user_id, subject_user_id, link_type, relation, scope, consent_by, "
+                "consent_method, attested_at, expires_at) VALUES ($1,$2,'SHARE',$3,$4,'SELF','SHARE_CODE',now(),"
+                f"now() + interval '{EXPIRE_DAYS['SHARE']} days') RETURNING care_link_id",
+                [manager_id, subject_id, relation, row["scope"]])
+            await _consent(tx, subject_id, None, "CARE_SELF", user_agent)
+    except _WrongCode:
+        # 틀린 횟수는 연결 시도가 취소되어도 남겨야 한다(거래 밖에서 따로 저장). 5번 틀리면 번호를 폐기한다.
+        await _conn().execute_query_dict(
+            "UPDATE care_share_codes SET failed_attempts = $2, used_at = CASE WHEN $3 THEN now() ELSE used_at END "
+            "WHERE care_share_code_id = $1", [wrong[0], wrong[1], wrong[1] >= CODE_MAX_FAILS])
+        raise CareError("CARE_CODE", "번호가 맞지 않거나 시간이 지났어요. 본인에게 새 번호를 받아 주세요.") from None
     return {"care_link_id": int(r[0]["care_link_id"]), "subject_user_id": subject_id, "scope": row["scope"]}
 
 
