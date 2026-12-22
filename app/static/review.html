@@ -1077,16 +1077,13 @@ function repLink(scr){return `<div class="repArea" data-scr="${scr}"><p class="f
 document.addEventListener("click",e=>{const a=e.target.closest("[data-rop]");if(!a)return;e.preventDefault();const box=a.closest(".repArea");box.innerHTML=repForm(false);repBind(box,box.dataset.scr,false)});
 function repDrugs(){const g=window.__g||{};const seen=new Set();return (g.items||[]).filter(it=>it.item_seq&&!seen.has(it.item_seq)&&seen.add(it.item_seq)).map(it=>({seq:it.item_seq,name:it.item_name||it.drug_name||""}))}
 function repForm(menu){const ds=repDrugs();
-  const kinds=menu?`<fieldset><legend><b>신고 종류</b></legend>
-    <label><input type="radio" name="rk" value="SERVICE" checked> 서비스 불편 신고 <span class="note">(화면이 안 열림, 버튼이 안 눌림 등)</span></label>
-    <label><input type="radio" name="rk" value="DRUG_INFO"> 의약품 정보 오류 신고 <span class="note">(약 정보가 식약처 원문과 다름)</span></label>
-    <label><input type="radio" name="rk" value="AE"> 의약품 부작용 신고 <span class="note">(약을 먹고 몸에 이상이 생김)</span></label></fieldset>`:`<h3>의약품 정보 오류 신고</h3><input type="hidden" name="rk" value="DRUG_INFO">`;
+  const kinds=menu?`<input type="hidden" name="rk" value="SERVICE"><p class="note">화면이 안 열리거나 버튼이 눌리지 않는 등 복약이 이용이 불편한 점을 적어 주세요. 약 정보가 원문과 다르면 안내서·시간표·상담 화면 맨 아래 [의약품 정보 오류 신고]를 이용해 주세요.</p>`:`<h3>의약품 정보 오류 신고</h3><input type="hidden" name="rk" value="DRUG_INFO">`;
   return `<div class="card repf">${kinds}
   <div class="rAE hide"><div class="sent lvapr">의약품 부작용 신고는 식품의약품안전처(한국의약품안전관리원)가 받아 조사해요. 복약이에서는 받지 않아요.</div>
     <div class="sent">① <a href="https://nedrug.mfds.go.kr" target="_blank" rel="noopener">의약품안전나라</a> → 전자민원/보고 → 이상사례 → 국내이상사례보고(일반인) <span class="note">(회원가입 없이 신고할 수 있어요)</span></div>
     <div class="sent">② 의약품 부작용 보고 및 피해구제 상담센터 ☎ 1644-6223 또는 14-3330 <span class="note">(전화가 어려운 청각·언어 장애인은 손말이음센터 ☎ 107을 거쳐 문의할 수 있어요)</span></div>
     <div class="note">증상이 심하면 약 먹기를 멈추고 바로 의사·약사에게 알리세요. 응급 상황이면 119에 전화하세요.</div>
-    <button class="btn sub" type="button" data-rclose>닫기</button></div>
+    <button class="btn sub" type="button" data-raeclose>안내 접기</button></div>
   <div class="rForm">
     <div class="rDrug">${ds.length?`<label>어느 약인가요? <select name="rdrug"><option value="">특정 약 아님·여러 약</option>${ds.map(d=>`<option value="${esc(d.seq)}">${esc(d.name)}</option>`).join("")}</select></label>`:""}</div>
     <label>내용 <span class="note">(5~1,000자)</span><textarea name="rtext" maxlength="1000" placeholder=""></textarea></label>
@@ -1094,10 +1091,12 @@ function repForm(menu){const ds=repDrugs();
     <p class="note">식약처 원문과 대조해 고치고, 따로 답장은 드리지 않아요. 처리 상태는 [내 정보·고객센터 → 서비스 불편 신고]에서 볼 수 있어요. 신고는 하루 5건까지 받아요.</p>
     <button class="btn" type="button" data-rsend>보내기</button> <button class="btn sub" type="button" data-rclose>닫기</button>
     <div class="rmsg" role="alert" style="min-height:1.4em"></div></div>
-  <p class="fine">복약이의 신고는 모두 글로 받아요.</p></div>`}
+  <p class="fine">약을 먹고 몸에 이상이 생겼다면 <a href="#" data-rae>의약품 부작용 신고 방법 보기</a> · 복약이의 신고는 모두 글로 받아요.</p></div>`}
 function repBind(box,scr,menu){
   const kindOf=()=>{const r=box.querySelector('[name="rk"]:checked')||box.querySelector('[name="rk"]');return r.value};
-  const sync=()=>{const k=kindOf();box.querySelector(".rAE").classList.toggle("hide",k!=="AE");box.querySelector(".rForm").classList.toggle("hide",k==="AE");
+  const ae=box.querySelector(".rAE");box.querySelector("[data-rae]").onclick=e=>{e.preventDefault();ae.classList.remove("hide");ae.scrollIntoView({behavior:"smooth",block:"nearest"})};
+  box.querySelector("[data-raeclose]").onclick=()=>ae.classList.add("hide");
+  const sync=()=>{const k=kindOf();
     const d=box.querySelector(".rDrug");if(d)d.classList.toggle("hide",k!=="DRUG_INFO");
     box.querySelector('[name="rtext"]').placeholder=k==="SERVICE"?"예: 시간표 화면에서 [알림 받기] 버튼이 눌리지 않아요.":"예: 안내서의 보관 방법이 식약처 허가 정보와 달라요."};
   box.querySelectorAll('[name="rk"]').forEach(r=>r.onchange=sync);sync();
