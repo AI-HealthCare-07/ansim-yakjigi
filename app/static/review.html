@@ -63,7 +63,7 @@ body.out main>*:not(h1):not(#authBox){display:none!important}
 #authBox input,#authBox select{width:100%;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--mqin);color:var(--ink)}
 #authErr{color:#c0392b;min-height:1.4em;margin:6px 0}
 #memberBar{opacity:1;position:relative;z-index:30}#memberBar .lo{float:right;margin:0;padding:4px 12px;font-size:16px}
-.acctm{float:right;position:relative;margin:0 8px 0 0}.acctm summary{list-style:none;cursor:pointer;padding:4px 12px;font-size:16px;border:1px solid var(--line);border-radius:10px}.acctm summary::-webkit-details-marker{display:none}.acctp{position:absolute;right:0;top:34px;z-index:10;width:230px;display:flex;flex-direction:column;gap:6px;padding:10px;background:var(--mqin);color:var(--ink);border:1px solid var(--line);border-radius:10px;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+.acctg{font-weight:700;margin:8px 0 2px}.repf fieldset{border:0;padding:0;margin:0 0 8px}.repf label{display:block;margin:4px 0}.repf textarea{width:100%;min-height:6em;font-size:16px}.acctm{float:right;position:relative;margin:0 8px 0 0}.acctm summary{list-style:none;cursor:pointer;padding:4px 12px;font-size:16px;border:1px solid var(--line);border-radius:10px}.acctm summary::-webkit-details-marker{display:none}.acctp{position:absolute;right:0;top:34px;z-index:10;width:230px;display:flex;flex-direction:column;gap:6px;padding:10px;background:var(--mqin);color:var(--ink);border:1px solid var(--line);border-radius:10px;box-shadow:0 4px 14px rgba(0,0,0,.18)}
 mark.dxhl{background:#fff1a8;color:inherit;text-decoration:underline;text-decoration-color:#d9822b;text-decoration-thickness:2px;text-underline-offset:3px;padding:0 1px;border-radius:2px}
 .stephead{margin:6px 0 12px}.stephead ol{display:flex;gap:6px;list-style:none;padding:0;margin:0 0 6px}
 .stephead li{flex:1;text-align:center;font-size:16px;padding:8px 2px;border-radius:10px;border:2px solid var(--line);color:#666;background:#fff}
@@ -166,7 +166,7 @@ function showAuth(note){document.body.classList.add("out");if(note)document.getE
 async function apiFetch(url,opt){
   const go=()=>{const o={...(opt||{}),headers:{...((opt||{}).headers||{})}};if(AT)o.headers.Authorization="Bearer "+AT;
     // 가족·돌봄 대상자를 고른 상태면 대상자 번호를 붙인다(본인 계정 일·가족 등록 API는 제외)
-    try{const c=JSON.parse(sessionStorage.getItem("ansim_care")||"null");if(c&&c.id&&!/\/(care|auth)\/|\/users\/me|[?&]self=1/.test(url))o.headers["X-Care-Subject"]=String(c.id)}catch(e){}
+    try{const c=JSON.parse(sessionStorage.getItem("ansim_care")||"null");if(c&&c.id&&!/\/(care|auth|reports)\/|\/reports$|\/users\/me|[?&]self=1/.test(url))o.headers["X-Care-Subject"]=String(c.id)}catch(e){}
     return fetch(url,o)};
   let r=await go();
   if(r.status===401&&!url.includes("/auth/")){if(await refreshAT())r=await go();else showAuth("로그인이 필요해요. 다시 로그인해 주세요.")}
@@ -326,7 +326,7 @@ function startViewWatch(){if(viewObs)return;viewObs=new MutationObserver(()=>{if
 (async()=>{try{let careOn=false;try{careOn=!!JSON.parse(sessionStorage.getItem("ansim_care")||"null")}catch(x){}
   const mr=await apiFetch(API+"/documents/member-info"+(careOn?"?self=1":""));if(!mr.ok){if(mr.status===401)showAuth();return}const m=await mr.json();setTimeout(restoreView,0);
   const sex=m.gender_label||"확인 안 됨";if(!careOn)window.__who={sex:m.gender_label||"",by:m.birth_year||null};
-  document.getElementById("memberBar").innerHTML=`<button class="btn sub lo" type="button" onclick="logout()">로그아웃</button><details class="acctm"><summary>개인정보 관리 ▾</summary><div class="acctp"><button class="btn sub" type="button" onclick="meOpen()">내 정보 고치기</button><button class="btn sub" type="button" onclick="careOpen()">가족·돌봄</button><button class="btn sub" type="button" id="withdrawConsent">건강정보 동의 취소(철회)</button><button class="btn sub" type="button" id="withdrawAcct">회원 탈퇴</button><p class="note">동의를 취소(철회)하거나 탈퇴해서 지운 기록은 되돌릴 수 없고, 철회를 취소할 수도 없어요.</p></div></details><b>로그인 회원</b> ${esc(m.name||"")}님${m.email_masked?` (${esc(m.email_masked)})`:m.phone_masked?` (${esc(m.phone_masked)})`:""} · <b>${esc(sex)}</b>${m.birth_year?` · ${esc(String(m.birth_year))}년생`:""}${(sex==="남성"&&!careOn)?" · 임부 금기 항목은 회색으로 표시돼요":""}`}catch(e){}})();
+  document.getElementById("memberBar").innerHTML=`<button class="btn sub lo" type="button" onclick="logout()">로그아웃</button><details class="acctm"><summary>내 정보·고객센터 ▾</summary><div class="acctp"><div class="acctg">개인정보</div><button class="btn sub" type="button" onclick="meOpen()">내 정보 고치기</button><button class="btn sub" type="button" onclick="careOpen()">가족·돌봄</button><button class="btn sub" type="button" id="withdrawConsent">건강정보 동의 취소(철회)</button><button class="btn sub" type="button" id="withdrawAcct">회원 탈퇴</button><p class="note">동의를 취소(철회)하거나 탈퇴해서 지운 기록은 되돌릴 수 없고, 철회를 취소할 수도 없어요.</p><div class="acctg">고객센터</div><button class="btn sub" type="button" onclick="repMenu()">신고하기·처리 상태</button></div></details><b>로그인 회원</b> ${esc(m.name||"")}님${m.email_masked?` (${esc(m.email_masked)})`:m.phone_masked?` (${esc(m.phone_masked)})`:""} · <b>${esc(sex)}</b>${m.birth_year?` · ${esc(String(m.birth_year))}년생`:""}${(sex==="남성"&&!careOn)?" · 임부 금기 항목은 회색으로 표시돼요":""}`}catch(e){}})();
 const NFC={};
 function refreshVisitQs(){const b=document.getElementById("vqBox");if(!b||!window.__vq)return;const {qs,qh}=window.__vq;let ex=[];
   try{ex=(JSON.parse(sessionStorage.getItem("myQs:"+DOC)||"[]")||[]).filter(x=>typeof x==="string"&&NF_RX.test(x)).map(x=>({question:x,reason:"직접 입력한 이름을 이 서비스에서 찾지 못했어요."}))}catch(e){}
@@ -874,6 +874,7 @@ async function openGuide(){try{
     <div class="card" id="vqBox"></div>
     <details class="card"><summary>근거 자료</summary>${g.citations.map(c=>`<div class="note">[${c.ref_no}] ${esc(c.source_title)}${c.base_date?" · 기준일 "+esc(c.base_date):""}</div>`).join("")}</details>
     <button class="btn" id="showSch">복약 시간표 보기</button> <button class="btn" id="showChat">복약 상담 (버튼으로 물어보기)</button>
+    ${repLink("GUIDE")}
     <p class="fine">${esc(g.service_scope)}</p><p class="fine">${esc(g.disclaimer)}</p>`;
   window.__vq={qs,qh};refreshVisitQs();
   document.querySelectorAll("#gd .tab").forEach(b=>b.onclick=()=>{
@@ -937,7 +938,8 @@ async function openSchedule(){try{
     ${(r.dup_notes||[]).length?`<div class="card plain"><h2>같은 성분·같은 효과(효능군)로 올라 있는 약</h2>${r.dup_notes.map(n=>`<div class="sent lvdup">${esc(n)}</div>`).join("")}<p class="note">겹쳐 먹는 건 아닌지 약사에게 확인하세요. 목록에 없다고 안전하다는 뜻은 아니에요.</p></div>`:""}
     ${(r.added_items||[]).length?`<div class="card"><h2>직접 추가했거나 시간을 정하지 못한 약</h2><p class="note">처방에서 복용 방법을 찾지 못해 시간표 칸에는 넣지 않았어요. 식약처 허가 문서의 용법 원문을 보여 드려요. 정확한 시간은 약사에게 확인하세요.</p>${r.added_items.map(a=>{const k=rkOf(a.item_name);return `<div class="sent${k==="b"?" lvban":k==="d"?" lvdup":k==="a"?" lvapr":""}"><b>${esc(a.item_name)}</b>${k==="b"?' <span class="rk b">⚠ 먹기 전 약사·병원 확인</span>':k==="d"?' <span class="rk d">※ 겹침 확인</span>':k==="a"?' <span class="rk a">◆ 승인 절차 확인</span>':""}${a.usage.length?a.usage.map(u=>`<div class="note">${esc(u)}</div>`).join(""):'<div class="note">허가 문서에서 용법을 찾지 못했어요. 약사에게 확인하세요.</div>'}</div>`}).join("")}</div>`:""}${fnotes}
     ${t.columns.length?`<div class="card"><h2>알림 받기</h2>${risk?`<div class="sent lvban prio">⚠ 알림은 복용 시각만 알려 줘요. 함께 먹으면 안 되는 약·겹치는 약은 먹기 전에 약사·병원에 먼저 확인하세요.</div><label class="note" style="display:block;margin:6px 0"><input type="checkbox" id="rkOk"> 약사·병원에 확인했거나 확인하기로 했어요</label>`:""}<p class="note">위 표의 시각(바꾼 시각이 있으면 그 시각)으로 캘린더 알림 파일을 만들어요. 파일을 열면 휴대폰·컴퓨터 캘린더에 매일 알림이 등록돼요. 알림에는 약 이름이 들어가지 않고 ${risk?"\"복약 전 약사·병원 확인이 필요한 약이 있어요\"":"\"복약 시각이에요\""}만 표시돼요. 파일은 서버에 저장되지 않고 내 기기로만 내려받아요. 캘린더에 넣으면 그 캘린더의 동기화 설정을 따라요. 표의 시각은 예시이니, 처방 안내와 다르면 시각을 먼저 바꿔 주세요.</p><button class="btn" id="dlIcs"${risk?" disabled":""}>알림 파일(.ics) 받기</button> <button class="btn sub" id="onNt"${risk?" disabled":""}>이 화면에서 알림 켜기</button> <button class="btn sub" id="tstNt"${risk?" disabled":""}>10초 뒤 테스트 알림</button><p class="note" id="ntMsg">화면에서 켜는 알림은 이 화면(브라우저)이 열려 있을 때만 와요. 앱을 닫아도 오는 알림은 이후에 추가할 예정이에요.</p></div>`:""}
-    ${r.unscheduled.length?`<div class="card warn"><h2>칸에 나누지 못한 약</h2>${r.unscheduled.map(u=>`<div class="sent"><b>${esc(u.drug_name)}</b><div class="note">${esc(u.reason)}</div></div>`).join("")}</div>`:""}`;
+    ${r.unscheduled.length?`<div class="card warn"><h2>칸에 나누지 못한 약</h2>${r.unscheduled.map(u=>`<div class="sent"><b>${esc(u.drug_name)}</b><div class="note">${esc(u.reason)}</div></div>`).join("")}</div>`:""}
+    ${repLink("SCHEDULE")}`;
   const RMSG=(risk||dxr)?"복약 전 약사·병원 확인이 필요한 약이 있어요":"복약 시각이에요";
   {const ok=$("#rkOk");if(ok)ok.onchange=()=>{["#dlIcs","#onNt","#tstNt"].forEach(i=>{const e=$(i);if(e)e.disabled=!ok.checked})}}
   const dl=$("#dlIcs");if(dl)dl.onclick=()=>{
@@ -1026,6 +1028,7 @@ async function openChat(){try{
     <div id="prevChat">${prevBlock}</div>
     <div id="thread"></div>
     <div id="myQs"></div>
+    ${repLink("CHAT")}
     <p class="fine">${esc(c.disclaimer)}</p>`;
   const thread=$("#thread");
   const bubble=r=>{const a=r.assistant,refusal=a.is_refusal;
@@ -1068,6 +1071,53 @@ $("#showGuide").onclick=()=>{OTHER=null;openGuide()};
 </script>
 <script>
 // 내 정보 고치기(12/21, 개인정보 보호법 제36조 정정 요구): 이름·성별·출생 연도. 로그인 아이디(휴대전화번호·이메일)는 바꾸지 않는다.
+// ---- 신고(12/22): 의약품 정보 오류 신고·서비스 불편 신고는 저장, 의약품 부작용 신고는 의약품안전나라로 안내만 ----
+const REP_LINK_TXT='이 화면의 약 정보가 식약처 원문과 다르거나 이상하면 <a href="#" data-rop>의약품 정보 오류 신고</a>';
+function repLink(scr){return `<div class="repArea" data-scr="${scr}"><p class="fine">${REP_LINK_TXT}</p></div>`}
+document.addEventListener("click",e=>{const a=e.target.closest("[data-rop]");if(!a)return;e.preventDefault();const box=a.closest(".repArea");box.innerHTML=repForm(false);repBind(box,box.dataset.scr,false)});
+function repDrugs(){const g=window.__g||{};const seen=new Set();return (g.items||[]).filter(it=>it.item_seq&&!seen.has(it.item_seq)&&seen.add(it.item_seq)).map(it=>({seq:it.item_seq,name:it.item_name||it.drug_name||""}))}
+function repForm(menu){const ds=repDrugs();
+  const kinds=menu?`<fieldset><legend><b>신고 종류</b></legend>
+    <label><input type="radio" name="rk" value="SERVICE" checked> 서비스 불편 신고 <span class="note">(화면이 안 열림, 버튼이 안 눌림 등)</span></label>
+    <label><input type="radio" name="rk" value="DRUG_INFO"> 의약품 정보 오류 신고 <span class="note">(약 정보가 식약처 원문과 다름)</span></label>
+    <label><input type="radio" name="rk" value="AE"> 의약품 부작용 신고 <span class="note">(약을 먹고 몸에 이상이 생김)</span></label></fieldset>`:`<h3>의약품 정보 오류 신고</h3><input type="hidden" name="rk" value="DRUG_INFO">`;
+  return `<div class="card repf">${kinds}
+  <div class="rAE hide"><div class="sent lvapr">의약품 부작용 신고는 식품의약품안전처(한국의약품안전관리원)가 받아 조사해요. 복약이에서는 받지 않아요.</div>
+    <div class="sent">① <a href="https://nedrug.mfds.go.kr" target="_blank" rel="noopener">의약품안전나라</a> → 전자민원/보고 → 이상사례 → 국내이상사례보고(일반인) <span class="note">(회원가입 없이 신고할 수 있어요)</span></div>
+    <div class="sent">② 의약품 부작용 보고 및 피해구제 상담센터 ☎ 1644-6223 또는 14-3330 <span class="note">(전화가 어려운 청각·언어 장애인은 손말이음센터 ☎ 107을 거쳐 문의할 수 있어요)</span></div>
+    <div class="note">증상이 심하면 약 먹기를 멈추고 바로 의사·약사에게 알리세요. 응급 상황이면 119에 전화하세요.</div>
+    <button class="btn sub" type="button" data-rclose>닫기</button></div>
+  <div class="rForm">
+    <div class="rDrug">${ds.length?`<label>어느 약인가요? <select name="rdrug"><option value="">특정 약 아님·여러 약</option>${ds.map(d=>`<option value="${esc(d.seq)}">${esc(d.name)}</option>`).join("")}</select></label>`:""}</div>
+    <label>내용 <span class="note">(5~1,000자)</span><textarea name="rtext" maxlength="1000" placeholder=""></textarea></label>
+    <p class="note">이름·주민등록번호·전화번호는 적지 마세요. 증상 상담은 받지 않아요(의사·약사에게 문의해 주세요).</p>
+    <p class="note">식약처 원문과 대조해 고치고, 따로 답장은 드리지 않아요. 처리 상태는 [내 정보·고객센터 → 신고하기·처리 상태]에서 볼 수 있어요. 신고는 하루 5건까지 받아요.</p>
+    <button class="btn" type="button" data-rsend>보내기</button> <button class="btn sub" type="button" data-rclose>닫기</button>
+    <div class="rmsg" role="alert" style="min-height:1.4em"></div></div>
+  <p class="fine">복약이의 신고는 모두 글로 받아요.</p></div>`}
+function repBind(box,scr,menu){
+  const kindOf=()=>{const r=box.querySelector('[name="rk"]:checked')||box.querySelector('[name="rk"]');return r.value};
+  const sync=()=>{const k=kindOf();box.querySelector(".rAE").classList.toggle("hide",k!=="AE");box.querySelector(".rForm").classList.toggle("hide",k==="AE");
+    const d=box.querySelector(".rDrug");if(d)d.classList.toggle("hide",k!=="DRUG_INFO");
+    box.querySelector('[name="rtext"]').placeholder=k==="SERVICE"?"예: 시간표 화면에서 [알림 받기] 버튼이 눌리지 않아요.":"예: 안내서의 보관 방법이 식약처 허가 정보와 달라요."};
+  box.querySelectorAll('[name="rk"]').forEach(r=>r.onchange=sync);sync();
+  box.querySelectorAll("[data-rclose]").forEach(b=>b.onclick=()=>{if(menu){$("#meBox").classList.add("hide");return}box.innerHTML=`<p class="fine">${REP_LINK_TXT}</p>`});
+  box.querySelector("[data-rsend]").onclick=async()=>{const k=kindOf(),t=box.querySelector('[name="rtext"]').value.trim(),m=box.querySelector(".rmsg");
+    if(t.length<5){m.textContent="내용을 5자 이상 적어 주세요.";return}
+    const sel=box.querySelector('[name="rdrug"]'),seq=k==="DRUG_INFO"&&sel?sel.value:"";
+    const body={kind:k,screen:k==="DRUG_INFO"?scr:"OTHER",content:t};
+    if(k==="DRUG_INFO"){if(DOC)body.document_id=DOC;if(seq){body.item_seq=seq;body.drug_name=sel.options[sel.selectedIndex].text}}
+    const btn=box.querySelector("[data-rsend]");btn.disabled=true;
+    try{await cj(API+"/reports",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+      box.querySelector(".rForm").innerHTML=`<div class="sent">보내 주셔서 고맙습니다. 접수했어요. 처리 상태는 [내 정보·고객센터 → 신고하기·처리 상태]에서 볼 수 있어요.</div>`;if(menu)repMine()}
+    catch(e){m.textContent=e.message;btn.disabled=false}}}
+async function repMenu(){const d=document.querySelector(".acctm");if(d)d.open=false;const box=$("#meBox");box.classList.remove("hide");box.scrollIntoView({behavior:"smooth"});
+  box.innerHTML=`<h2>고객센터 · 신고하기</h2><div class="repArea" data-scr="OTHER">${repForm(true)}</div><div id="repMine"></div>`;
+  repBind(box.querySelector(".repArea"),"OTHER",true);repMine()}
+async function repMine(){const el=$("#repMine");if(!el)return;
+  try{const r=await cj(API+"/reports/mine");const L=r.reports||[];
+    el.innerHTML=`<h3>내 신고 처리 상태</h3>`+(L.length?L.map(x=>`<div class="sent"><span class="tag">${esc(x.status_label)}</span> <b>${esc(x.kind_label)}</b>${x.drug_name?` · ${esc(x.drug_name)}`:""}<div class="note">${esc(x.created_at.slice(0,10))} · ${esc(x.content.length>80?x.content.slice(0,80)+"…":x.content)}</div></div>`).join(""):`<p class="note">보낸 신고가 없어요.</p>`)}
+  catch(e){el.innerHTML=`<p class="note">${esc(e.message)}</p>`}}
 async function meOpen(){const d=document.querySelector(".acctm");if(d)d.open=false;const box=$("#meBox");box.classList.remove("hide");box.scrollIntoView({behavior:"smooth"});
   let m={};try{const r=await apiFetch(API+"/users/me");if(r.ok)m=await r.json()}catch(e){}
   const y=new Date().getFullYear();

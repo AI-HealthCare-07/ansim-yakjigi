@@ -1055,3 +1055,61 @@
 
 ### 12-3. 접속 주소
 - `https://ansimyakjigi.com/` → `/app`으로 302 이동(12/16). `/api/docs` 등 문서 주소는 운영에서 404.
+
+## 13. 12/20~12/21 추가·변경 (휴대전화번호 가입, 내 정보 고치기, 가족·돌봄, 이 장이 앞 장보다 우선)
+
+### 13-1. 가입·로그인 (A1·A2 변경)
+- `POST /auth/signup`, `POST /auth/login`: `email`과 `phone` 중 **하나만** 보낸다. 둘 다 보내거나 둘 다 없으면 400("이메일과 휴대전화번호 중 하나를 골라 입력해 주세요.").
+- `phone`은 숫자만 저장한다(`010-1234-5678`, `+82 10…` 입력 허용). 이미 가입된 번호는 409("이미 가입된 휴대전화번호입니다.").
+- 가입 시 만 14세 미만은 400. 화면은 "보호자가 가입한 뒤 [가족·돌봄]에서 등록"을 안내한다.
+- 입력 오류 응답: `{"error_code": "VALIDATION_ERROR", "message", "details": [{loc, msg}]}`. 화면은 `details[0]`의 칸별 사유를 보여 준다.
+
+### 13-2. 내 정보 (U3·U4 변경)
+| 방식 | 경로 | 입력 | 응답·비고 |
+|---|---|---|---|
+| GET | `/users/me` | — | `id`, `name`, `email`, `phone`, `birth_year`, `gender`, `created_at` |
+| PATCH | `/users/me` | `name`(2~20자), `gender`(M·F·OTHER), `birth_year` (보낸 항목만 변경) | 개인정보 보호법 제36조 정정. `birth_year`는 연도 기준 만 14세 이상만 허용. 로그인 아이디(이메일·휴대전화번호)는 이 화면에서 바꾸지 않음 |
+| GET | `/documents/member-info` | — | `phone_masked`(`010-****-5678`) 추가 |
+
+### 13-3. 가족·돌봄 (`/care`, 신규)
+모든 `/care` 요청은 로그인한 회원 본인 기준으로 처리한다(대상자 선택 머리글과 무관).
+
+| 방식 | 경로 | 입력 | 응답·비고 |
+|---|---|---|---|
+| POST | `/care/links` | `link_type`(CHILD·WARD·ASSIST), `relation`, `birth_date`, `gender`, `name`(필수), `attest`, `phone_auth_demo`, `health_scope_attest`, `guardianship_end`, `signature_path`, `landline_demo`, `facility_type`·`facility_name`·`facility_phone`, `notify_phone` | 201 `{care_link_id, subject_user_id, notify_sent, demo}`. 로그인 없는 대상자 계정을 만들고 연결·동의(CARE_*, HEALTH_SENSITIVE)를 기록. 나이 조건: CHILD 만 14세 미만, WARD 만 19세 이상, ASSIST 만 14세 이상. 시연 모드(AUTH_MODE=demo)에서는 403 |
+| POST | `/care/share-codes` | `scope`(GUIDE_READ·SCHEDULE_READ) | 201 `{code, expires_in_minutes, scope}`. 본인 계정만 발급. 10분, 1회용, 이전 번호 폐기 |
+| POST | `/care/share-codes/accept` | `subject_login`(상대의 휴대전화번호 또는 이메일), `code`, `relation` | 201 `{care_link_id, subject_user_id, scope}`. SHARE 연결(읽기 전용, 1년). 5회 틀리면 번호 폐기 |
+| GET | `/care/links` | — | `{managing: [...], viewers: [...]}`. managing에는 `needs_self_account`(만 14세 도달), `in_person_pending`(대면 확인 대기) 포함 |
+| DELETE | `/care/links/{link_id}` | 쿼리 `report`(선택, 200자 이내) | `{revoked, subject_deleted}`. 등록한 사람 또는 대상자 본인만. `report`가 있으면 잘못된 등록 신고로 기록(`care_access_logs.method='REPORT'`). 관리 대상자에게 남은 연결이 없으면 대상자 기록 삭제 |
+| PATCH | `/care/subjects/{subject_id}` | `birth_date`, `gender`, `name`(필수) | 등록한 보호자만, 로그인 없는 대상자만. 유형별 나이 조건을 다시 확인. 함께 보기 연결은 403 |
+| GET | `/care/my-access-logs` | — | 나의 기록을 본 사람과 한 일 |
+| GET | `/care/subjects/{subject_id}/access-logs` | — | 대상자 본인 또는 FULL 연결 보호자만 |
+| GET | `/care/subjects/{subject_id}/documents` | — | 읽기 전용 연결에서 고를 서류 목록 |
+
+### 13-4. 대상자를 대신 다룰 때 (`X-Care-Subject` 머리글)
+- 서류·안내서·시간표·상담 API에 `X-Care-Subject: <대상자 user_id>`를 붙이면, 서버가 활성 연결과 권한 범위를 확인한 뒤 대상자 기준으로 처리하고 `care_access_logs`에 남긴다.
+- `/auth/*`, `/users/me`, `/care/*`에는 붙이지 않는다(본인 계정 일).
+
+| 범위(scope) | 유형 | 허용 | 403 사유 |
+|---|---|---|---|
+| FULL | CHILD·WARD | 전체(서류 올리기·안내서·시간표·상담·AI 선택) | 탈퇴·동의 철회 등 본인 계정 일 |
+| CARE_BASIC | ASSIST | 서류 올리기·안내서·시간표 | 상담(`CARE_NO_CHAT`), AI 사용(`CARE_NO_AI`) |
+| GUIDE_READ | SHARE | 안내서·시간표·약 목록 조회(GET) | 쓰기 요청(`CARE_READ_ONLY`) |
+| SCHEDULE_READ | SHARE | 시간표 조회(GET) | 그 밖의 요청 |
+
+- `POST /documents`에서 FULL이 아닌 연결로 `consent_ai=true`를 보내면 403 `CARE_NO_AI`.
+- 오류 응답(`/care`): `{"code": "...", "detail": "화면에 보여 줄 문장"}`.
+
+### 13-5. 안내서 응답 변경
+- `items[].dur_items[]`: 남성은 임부 금기에 `muted`(회색), 여성은 나이와 관계없이 기본 표시. 대상자 나이에 해당하는 연령·노인 주의는 `applies`·`apply_note`("만 7세라 이 나이에 해당할 수 있어요.").
+- 기준 성별·나이는 대상자(본인 또는 고른 가족)의 `users.gender`·`birth_year`.
+
+## 14. 12/22 추가: 이용자 신고 (`/reports`)
+신고한 사람은 로그인한 회원 본인(`X-Care-Subject` 머리글과 무관). 의약품 부작용 신고는 받지 않고, 화면에서 의약품안전나라 '국내이상사례보고(일반인)'와 상담센터(1644-6223, 14-3330)로 안내한다.
+
+| 방식 | 경로 | 입력 | 응답·비고 |
+|---|---|---|---|
+| POST | `/reports` | `kind`(DRUG_INFO·SERVICE), `screen`(GUIDE·EASY·SCHEDULE·CHAT·OTHER), `content`(5~1,000자), `document_id`·`item_seq`·`drug_name`(DRUG_INFO만, 선택) | 201 `{report_id, status, status_label}`. 하루 5건 초과 429 `REPORT_LIMIT`, 같은 내용 하루 2번째 409 `REPORT_DUP`. 본인(또는 돌보는 가족)의 서류가 아니면 서류 연결 없이 접수 |
+| GET | `/reports/mine` | — | 최근 50건 `{reports: [{report_id, kind_label, drug_name, content, status_label, created_at}]}`. 처리 상태: 접수·확인 중·수정함·원문과 같음 |
+
+화면 배치: 안내서·복약 시간표·복약 상담 화면 맨 아래 작은 글씨 링크(의약품 정보 오류 신고만), 계정 메뉴 '내 정보·고객센터 → 신고하기·처리 상태'(서비스 불편 신고·의약품 정보 오류 신고·의약품 부작용 신고 안내).

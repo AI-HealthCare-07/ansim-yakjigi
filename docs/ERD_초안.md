@@ -524,3 +524,58 @@ erDiagram
     medicines ||--o| medicine_easy_texts : "item_seq"
     data_versions ||--o{ medicine_easy_texts : "data_version_id"
 ```
+
+
+## 12/20~12/21 변경: 휴대전화번호 가입, 가족·돌봄 등록 (이 장이 앞 장보다 우선)
+
+패치 파일: `infra/db/patches/20261220_phone_login.sql`, `infra/db/patches/20261221_care_links.sql` (`schema.sql`에 반영됨)
+
+- 요구사항 번호 USR-008(가족·돌봄 등록)은 신규 번호이며 12/23 요구사항 정의서 최종본에 넣는다.
+
+### 기존 표 변경
+
+| 표 | 칸·제약 | 내용 | 요구사항 |
+|---|---|---|---|
+| users | `phone TEXT` | 휴대전화번호(숫자만, `01[016789]` + 7~8자리). 이메일 대신 로그인 아이디로 사용. 문자 인증 없음(시연용). 부분 고유 인덱스 `uq_users_phone` | USR-001 |
+| users | `email` | NOT NULL 해제(휴대전화번호만으로 가입 가능) | USR-001 |
+| users | `is_managed BOOLEAN DEFAULT false` | 로그인 없이 보호자·후견인·가족이 관리하는 대상자 | USR-008 |
+| users | `ck_users_login_id` | `is_managed OR email IS NOT NULL OR phone IS NOT NULL` | USR-001·008 |
+| users | `ck_users_managed_nologin` | 관리 대상자는 이메일·휴대전화번호·비밀번호가 모두 비어 있어야 함 | USR-008 |
+| consent_logs | `actor_user_id BIGINT` | 동의를 입력한 회원(법정대리인·후견인·등록한 가족). 본인이 직접 동의하면 NULL | USR-008 |
+| consent_logs | 동의 종류 추가 | `CARE_LEGAL_REP`(아동, 법정대리인), `CARE_GUARDIAN`(피후견인, 후견인), `CARE_SELF`(본인 서명·함께 보기 번호) | USR-008 |
+| consent_logs | 경로 추가 | `channel = 'CARE'` | USR-008 |
+
+### 새 표 3개
+
+| 표 | 용도 | 주요 칸 |
+|---|---|---|
+| care_links | 등록한 사람(manager)과 대상자(subject)의 연결 | `link_type`(CHILD·WARD·ASSIST·SHARE), `relation`, `scope`(FULL·CARE_BASIC·GUIDE_READ·SCHEDULE_READ), `consent_by`(LEGAL_REP·GUARDIAN·SELF), `consent_method`(PHONE_AUTH_DEMO·SIGNATURE·SHARE_CODE), `status`(ACTIVE·REVOKED·EXPIRED), `attested_at`, `expires_at`, 단골 기관(`facility_type`·`facility_name`·`facility_phone`), `notify_phone`, `signature_path`, `revoked_at`·`revoked_by` |
+| care_share_codes | 함께 보기 번호(본인 계정에서 발급) | `subject_user_id`, `code_hash`(원문 미저장), `scope`, `expires_at`(10분), `used_at`, `failed_attempts`(5회 초과 시 폐기) |
+| care_access_logs | 대상자 기록을 누가 언제 보고 바꿨는지 | `care_link_id`, `actor_user_id`, `subject_user_id`, `method`, `action`(화면 표시용), `created_at`. 신고는 `method = 'REPORT'` |
+
+- 유형별 조합은 `ck_care_combo`로 고정한다. CHILD·WARD는 FULL·PHONE_AUTH_DEMO, ASSIST는 CARE_BASIC·SIGNATURE(서명 필수), SHARE는 읽기 범위·SHARE_CODE.
+- 같은 두 사람 사이의 활성 연결은 하나만 둔다(`uq_care_links_active`). 자기 자신과는 연결할 수 없다(`ck_care_self`).
+- 관리 대상자를 등록한 사람이 해제하거나 탈퇴해 활성 연결이 하나도 남지 않으면, 대상자 계정과 기록을 `fn_withdraw_user`로 지운다.
+
+```mermaid
+erDiagram
+    users ||--o{ care_links : "manager_user_id (등록한 사람)"
+    users ||--o{ care_links : "subject_user_id (대상자)"
+    users ||--o{ care_share_codes : "subject_user_id"
+    care_links ||--o{ care_access_logs : "care_link_id"
+    users ||--o{ care_access_logs : "subject_user_id"
+    users ||--o{ consent_logs : "user_id (대상자)"
+    users |o--o{ consent_logs : "actor_user_id (동의 입력자)"
+```
+
+## 12/22 변경: 이용자 신고 (patches/20261222_user_reports.sql)
+
+| 표 | 주요 칸 | 비고 |
+|---|---|---|
+| user_reports | `user_id`(신고한 회원, 탈퇴 시 함께 삭제), `kind`(DRUG_INFO 의약품 정보 오류·SERVICE 서비스 불편), `screen`, `document_id`(서류 삭제 시 NULL), `item_seq`, `drug_name`, `content`(5~1,000자), `status`(RECEIVED·CHECKED·FIXED·NOT_ERROR) | 의약품 부작용 신고는 저장하지 않음(의약품안전나라로 안내). 기존 `guide_feedback`은 저장형 안내서(`guides`)에 묶여 있어 사용하지 않음 |
+
+```mermaid
+erDiagram
+    users ||--o{ user_reports : "user_id (신고한 회원)"
+    documents |o--o{ user_reports : "document_id (선택)"
+```
