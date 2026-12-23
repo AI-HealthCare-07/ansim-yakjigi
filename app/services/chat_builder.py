@@ -157,6 +157,15 @@ def _result(status, content, safety="SAFE", cites=None, follow=None, visit=None,
             "disclaimer": DISCLAIMER, "ai_generated": False}
 
 
+def preg_ban_line(items: list[dict]) -> str | None:
+    """식약처 DUR 임부 금기로 지정된 약이 있으면 한 줄 안내를 만든다(판단하지 않고 지정 사실만 알린다)."""
+    names = [PAREN_RE.sub("", it["item_name"]).strip() for it in items if it.get("preg_ban")]
+    if not names:
+        return None
+    return ("·".join(f"「{n}」" for n in names) + "은(는) 식약처가 임신 중에 먹지 않도록 지정한 약(임부 금기)이에요. "
+            "임신 중이거나 임신 가능성이 있으면 먹기 전에 꼭 의사·약사에게 알리세요.")
+
+
 def answer_preset(code: str, items: list[dict]) -> dict:
     """items: [{item_name, ud: [허가 용법 문단], warnings: [{warning_type, sentence, life_flags, is_emergency}]}]"""
     if code in REFUSALS:
@@ -166,9 +175,10 @@ def answer_preset(code: str, items: list[dict]) -> dict:
     if code in SUPPLEMENT_ANSWERS:
         text, visit = SUPPLEMENT_ANSWERS[code]
         return _result("ANSWERED", text, visit=visit)
+    ban = preg_ban_line(items) if code in ("GEN-PREG", "SIT-PREG") else None
     if code in VISIT_QUESTIONS:
         return _result("ANSWERED", "병원·약국에서 물어볼 질문을 정리했어요. 답은 의사·약사에게 들으세요.",
-                       visit=VISIT_QUESTIONS[code])
+                       visit=VISIT_QUESTIONS[code], headline=_call(ban) if ban else None)
     if code == "GEN-EFFICACY":
         cites, lines = [], []
         found = 0
@@ -218,8 +228,12 @@ def answer_preset(code: str, items: list[dict]) -> dict:
             refs = " ".join(f"[{_cite(cites, it['item_name'], s)}]" for s in picked)
             lines.append(f"{it['item_name']}: " + " ".join(brief(x) for x in picked) + " " + refs)
     if not lines:
+        if ban:  # 허가 문서 문장은 못 찾았어도 임부 금기 지정은 알린다
+            return _result("ANSWERED", ban, headline=_call(ban), follow=["SIT-PREG"])
         return _result("NO_EVIDENCE", NO_EVIDENCE, follow=["SIT-OTHERDRUG"], headline="이 질문은 허가 문서에서 확인할 수 없어요. 약사에게 물어보세요.")
     head = HEADLINES[code]
+    if ban:  # 첫 줄: 식약처 임부 금기 약이라는 사실(원문 인용 전에 쉬운 말로)
+        head = _call(ban) + "\n" + head.removeprefix(CALL_USER)
     if code in PER_DRUG:
         head += "\n" + "\n".join(f"· {n}: {PER_DRUG[code][0 if ok else 1]}" for n, ok in per)
     return _result("ANSWERED", "\n".join(lines), cites=cites, headline=head,

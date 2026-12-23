@@ -97,8 +97,10 @@ def _diagnoses(lines: list[str]) -> list[Diagnosis]:
     for i, ln in enumerate(lines):
         ln = re.sub(r"\[([1l|])(\d{2}(?:\.\d{1,3})?)\]", r"[I\2]", ln)  # OCR이 I를 1로 읽은 경우
         ln = re.sub(r"\[0(\d{2}(?:\.\d{1,3})?)\]", r"[O\1]", ln)
-        if DX_KEY.search(ln) and KCD_RE.search(ln):  # "질병분류기호J00,110": 다른 코드와 쉼표로 이어진 110은 I10(OCR이 I를 1로 읽음, 12/17)
+        if DX_KEY.search(ln) and (KCD_RE.search(ln) or re.search(r"[1l|]\d{2}(?:\.\d)?\s*(?:,|$)", ln)):  # 12/23: 모든 코드가 숫자로 읽힌 줄("질병분류기호 150.9, 110")도 고친다. "질병분류기호J00,110": 다른 코드와 쉼표로 이어진 110은 I10(OCR이 I를 1로 읽음, 12/17)
             ln = re.sub(r"(?<=[,\s])[1lI|](\d{2}(?:\.\d{1,3})?)(?=\s*(?:,|$))", r"I\1", ln)
+            # "질병분류기호110,E78.5": 칸 이름에 바로 붙은 첫 코드(12/22 가상 이용자 시험 P01·P37·P41·P45)
+            ln = re.sub(r"(?<=[가-힣:：])\s*[1l|](\d{2}(?:\.\d{1,3})?)(?=\s*(?:,|$))", r" I\1", ln)
             ln = re.sub(r"(?<=[,\s])0(\d{2}(?:\.\d{1,3})?)(?=\s*(?:,|$))", r"O\1", ln)
         if i > 0 and re.search(r"상병\s*코드|분류\s*기호", lines[i - 1]):  # 칸 아래 줄에 코드만 있을 때: "110" -> I10
             ln = re.sub(r"^\s*[1lI|](\d{2}(?:\.\d{1,3})?)\s*$", r"I\1", ln)
@@ -194,7 +196,10 @@ def _table_cells(lines: list[str]) -> tuple[list, list, list, list]:
         if HEADER.search(ln) and not is_name:
             continue
         if is_name:
-            names.append(_split_name(ln)[0])
+            nm, glued = _strip_dose(_split_name(ln)[0])
+            names.append(nm)
+            if glued:
+                dose.append(glued)
         elif m := CELL_TIMES.match(ln):
             times.append(int(m.group(1)))
         elif m := CELL_DAYS.match(ln):
@@ -204,9 +209,34 @@ def _table_cells(lines: list[str]) -> tuple[list, list, list, list]:
     return names, dose, times, days
 
 
+# 처방전 표에서 칸 간격이 좁으면 1회 투약량이 이름 끝에 붙어 읽힌다: "탑스타틴정5밀리그램(로수바스타틴칼슘)1정" (12/22 가상 이용자 시험 P01·P27·P47)
+GLUED_DOSE = re.compile(rf"(?<=[)\]가-힣])\s*(\d+(?:\.\d+)?|1/2|½)\s*({UNIT})\s*$")
+
+
+# 12/23 시험: 숫자 '1'을 못 읽어 괄호 뒤에 단위만 붙은 경우('…(실데나필시트르산염)정', '…(다브라페닙메실산염)캡슐')
+GLUED_UNIT = re.compile(r"(?<=[)\]])\s*(정|캡슐)\s*$")
+
+
+def _strip_dose(name: str) -> tuple[str, tuple | None]:
+    """이름 끝에 붙은 '1정'·'1캡슐'·'5mL'를 떼어 (이름, (양, 단위))로 돌려준다. 없으면 (이름, None).
+    괄호 뒤에 단위만 붙어 있으면 단위만 떼고 양은 비워 둔다(사용자가 확인)."""
+    t = name.strip()
+    m = GLUED_DOSE.search(t)
+    if m and re.search(FORM, t[: m.start()]):  # 앞부분이 약 이름(제형 포함)일 때만 뗀다
+        return t[: m.start()].strip(), (_num(m.group(1)), m.group(2))
+    u = GLUED_UNIT.search(t)
+    if u and re.search(FORM, t[: u.start()]):
+        return t[: u.start()].strip(), None
+    return t, None
+
+
 def _new_item(name: str) -> dict:
+    name, glued = _strip_dose(name)
     edi = EDI_RE.search(name)
-    return {"name": EDI_RE.sub("", name).strip(" ,"), "edi_code": edi.group(1) if edi else None}
+    item = {"name": EDI_RE.sub("", name).strip(" ,"), "edi_code": edi.group(1) if edi else None}
+    if glued:
+        item["dose_per_time"], item["dose_unit"] = glued
+    return item
 
 
 def _table_by_order(lines: list[str]) -> list[dict] | None:
