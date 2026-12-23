@@ -71,6 +71,20 @@ async def review_page():
                         headers={"Cache-Control": "no-cache"})  # 배포 뒤 옛 화면이 브라우저에 남지 않게(12/17)
 
 
+@app.get("/privacy", include_in_schema=False)
+async def privacy_page():
+    """개인정보 처리방침 공개 화면(12/23, 개인정보 보호법 제30조)."""
+    return FileResponse(Path(__file__).parent / "static" / "privacy.html",
+                        headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/terms", include_in_schema=False)
+async def terms_page():
+    """이용약관 공개 화면(12/23)."""
+    return FileResponse(Path(__file__).parent / "static" / "terms.html",
+                        headers={"Cache-Control": "no-cache"})
+
+
 def _safe_errors(errors):
     """pydantic 오류 안의 예외 객체(ctx.error)를 문자열로 바꿔 JSON으로 보낼 수 있게 한다."""
     out = []

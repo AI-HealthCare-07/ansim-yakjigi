@@ -253,3 +253,32 @@ def test_직접_입력_판단_질문은_약사_문의로_안내():
     assert not d("이 약은 언제 먹어요") and not d("졸음 주의 문구가 있나요")
     r = answer_preset("BND-DECIDE", [])
     assert r["is_refusal"] and "약사·병원에 문의" in r["content"]
+
+
+def test_pregnancy_answer_starts_with_dur_ban():
+    """12/23: 임신 질문의 답 첫 줄에 식약처 임부 금기 지정을 먼저 알린다(12/22 가상 이용자 시험 P02)."""
+    from app.services.chat_builder import answer_preset
+
+    items = [
+        {"item_name": "제이트라세미정", "preg_ban": True,
+         "warnings": [{"warning_type": "SPECIAL_POP", "sentence": "임부 또는 임신하고 있을 가능성이 있는 여성은 투여하지 않는다.", "life_flags": [], "is_emergency": False}]},
+        {"item_name": "뮤텐캡슐200mg(아세틸시스테인)", "preg_ban": False, "warnings": []},
+    ]
+    r = answer_preset("GEN-PREG", items)
+    first = r["headline"].split("\n")[0]
+    assert "「제이트라세미정」" in first and "임부 금기" in first and "뮤텐" not in first
+    assert r["headline"].count("안심이님") == 1
+    assert "임부 금기" in answer_preset("SIT-PREG", items)["headline"]
+    assert answer_preset("GEN-PREG", [{"item_name": "A정", "preg_ban": True, "warnings": []}])["answer_status"] == "ANSWERED"
+    assert answer_preset("GEN-PREG", [{"item_name": "B정", "warnings": []}])["answer_status"] == "NO_EVIDENCE"
+
+
+def test_free_question_survives_retrieval_failure():
+    """12/23 가상 이용자 시험(Q20·R22·R29): 직접 질문의 문장 찾기가 실패하면 500이 났다. 실패해도 답(확인할 수 없어요)을 돌려준다."""
+    import inspect
+
+    from app.apis.v1 import chat_routers
+
+    src = inspect.getsource(chat_routers.post_message)
+    seg = src.split("retrieval.rank", 1)
+    assert "try:" in seg[0][-300:] and "except Exception" in seg[1][:400]

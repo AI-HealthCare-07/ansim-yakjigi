@@ -311,6 +311,15 @@ async def accept_share_code(manager_id: int, subject_login: str, code: str, rela
             if not secrets.compare_digest(row["code_hash"], hash_code(code)):
                 wrong = (int(row["care_share_code_id"]), int(row["failed_attempts"]) + 1)
                 raise _WrongCode
+            # 이미 연결된 사이면 다시 연결하지 않는다(12/23 시험 Q44: 같은 사람끼리 두 번 연결하면 고유 색인 위반으로 503)
+            await tx.execute_query_dict(
+                "UPDATE care_links SET status = 'EXPIRED' WHERE manager_user_id = $1 AND subject_user_id = $2 "
+                "AND status = 'ACTIVE' AND expires_at IS NOT NULL AND expires_at <= now()", [manager_id, subject_id])
+            dup = await tx.execute_query_dict(
+                "SELECT 1 FROM care_links WHERE manager_user_id = $1 AND subject_user_id = $2 AND status = 'ACTIVE'",
+                [manager_id, subject_id])
+            if dup:
+                raise CareError("CARE_EXISTS", "이미 이분과 연결되어 있어요. [가족·돌봄] 목록에서 확인해 주세요.", 409)
             if await _count_active(tx, manager_id, "SHARE") >= LIMITS["SHARE"]:
                 raise CareError("CARE_LIMIT", f"함께 보기는 최대 {LIMITS['SHARE']}명까지 연결할 수 있어요.")
             viewers = await tx.execute_query_dict(
