@@ -210,3 +210,14 @@ def test_share_code_wrong_attempt_is_saved_outside_transaction():
     after = src.split("except _WrongCode:", 1)[1]
     assert "UPDATE care_share_codes SET failed_attempts" in after  # 거래가 취소된 뒤 따로 저장
     assert care.CODE_MAX_FAILS == 5
+
+
+def test_share_code_accept_twice_is_409_not_503():
+    """12/23 가상 이용자 시험(Q44·Q46)에서 발견: 이미 연결된 가족이 번호를 다시 넣으면 고유 색인 위반으로 503이 났다."""
+    import inspect
+
+    from app.services import care
+
+    src = inspect.getsource(care.accept_share_code)
+    assert "CARE_EXISTS" in src
+    assert src.index("CARE_EXISTS") < src.index("INSERT INTO care_links")  # 넣기 전에 확인

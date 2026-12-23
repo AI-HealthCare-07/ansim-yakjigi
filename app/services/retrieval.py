@@ -49,9 +49,59 @@ def build_passages(items: list[dict]) -> list[dict]:
     return out
 
 
+# 12/23: 서버 컨테이너에는 문장 찾기 모델(sentence-transformers, ai 묶음)이 설치되어 있지 않다.
+# 모델을 못 쓰면 낱말 겹침(두 글자 묶음)으로 가까운 원문 문장을 찾는다. 기준을 높게 잡아 관계없는 문장은 보이지 않는다.
+KW_MIN = 0.5      # 질문의 내용 낱말 중 원문 문장에 들어 있는 비율의 하한
+_STOP_W = {"이", "약", "약을", "약이", "약은", "이약", "먹어도", "먹는", "먹고", "먹으면", "복용", "복용해도", "되나요", "될까요",
+           "괜찮나요", "괜찮을까요", "알려", "주세요", "있나요", "하나요", "인가요", "어떻게", "무엇", "뭐", "저는", "제가",
+           "이거", "그냥", "혹시", "해도", "해", "다시", "설명", "궁금해요", "동안", "중", "때"}
+_model_failed = False
+
+
+def _content_stems(query: str) -> list[str]:
+    """질문의 내용 낱말 앞 두 글자(조사·어미를 대신 떼는 간단한 방법). 흔한 말과 한 글자 낱말은 뺀다."""
+    out = []
+    for w in re.findall(r"[가-힣A-Za-z0-9]+", query):
+        if w in _STOP_W or len(w) < 2 or w.isdigit():
+            continue
+        st = w[:2]
+        if st not in out:
+            out.append(st)
+    return out
+
+
+def keyword_rank(query: str, passages: list[dict], k: int = TOP_K) -> list[dict]:
+    """모델 없이 쓰는 대체 찾기: 질문의 내용 낱말이 원문 문장에 얼마나 들어 있는지로 고른다."""
+    stems = _content_stems(query)
+    if not stems:
+        return []
+    scored = []
+    for p in passages:
+        text = re.sub(r"\s+", "", p["text"])
+        hits = sum(1 for s in stems if s in text)
+        ratio = hits / len(stems)
+        if hits >= 1 and ratio >= KW_MIN:
+            scored.append((ratio, hits, p))
+    scored.sort(key=lambda x: (-x[0], -x[1]))
+    return [dict(p, score=round(r, 4), method="KEYWORD") for r, _, p in scored[:k]]
+
+
 def rank(query: str, passages: list[dict], embed=encode, k: int = TOP_K, min_score: float = MIN_SCORE) -> list[dict]:
+    global _model_failed
     if not passages:
         return []
+    if _model_failed and embed is encode:
+        return keyword_rank(query, passages, k)
+    try:
+        return _embed_rank(query, passages, embed, k, min_score)
+    except Exception:  # noqa: BLE001  모델이 없거나 불러오지 못함
+        if embed is encode:
+            _model_failed = True
+        log.warning("문장 찾기 모델을 쓸 수 없어 낱말 겹침으로 찾아요")
+        return keyword_rank(query, passages, k)
+
+
+def _embed_rank(query: str, passages: list[dict], embed, k: int, min_score: float) -> list[dict]:
     key = hashlib.sha1("\n".join(p["item_name"] + p["text"] for p in passages).encode()).hexdigest()
     if key not in _cache:
         _cache[key] = embed([p["text"] for p in passages], "passage: ")
