@@ -1,0 +1,364 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>안심약국 데이터 반영 지도</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: 한 줄 흐름(처방 → 약 식별 → 성분 연결 → 규칙 → 안내)에 데이터를 매달고, 아래에 상태표·수치·순서를 둔다. */
+:root{
+  --bg:#f6f7f5; --panel:#ffffff; --fg:#1d2420; --muted:#5d6a62; --line:#dde2dd;
+  --accent:#1f6f5c; --accent-soft:#e1f0ea;
+  --ok:#1f7a4d; --ok-bg:#e0f2e8;
+  --part:#8a5a00; --part-bg:#fbefd0;
+  --miss:#a3302a; --miss-bg:#f9e0dd;
+  --skip:#59606b; --skip-bg:#e9ebee;
+  --font-d:"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  --font-b:"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#121715; --panel:#1b221f; --fg:#e6ece8; --muted:#9aa8a0; --line:#2d3833;
+  --accent:#5cc4a6; --accent-soft:#1c3a31;
+  --ok:#6fd49c; --ok-bg:#1b3a2a; --part:#f0c365; --part-bg:#3d3216;
+  --miss:#f29a93; --miss-bg:#4a2220; --skip:#aab2bd; --skip-bg:#2a2f36; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#121715; --panel:#1b221f; --fg:#e6ece8; --muted:#9aa8a0; --line:#2d3833;
+  --accent:#5cc4a6; --accent-soft:#1c3a31;
+  --ok:#6fd49c; --ok-bg:#1b3a2a; --part:#f0c365; --part-bg:#3d3216;
+  --miss:#f29a93; --miss-bg:#4a2220; --skip:#aab2bd; --skip-bg:#2a2f36; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--font-b);line-height:1.6;
+  padding-block:28px 56px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1040px;margin:0 auto;display:flex;flex-direction:column;gap:36px}
+h1{font-family:var(--font-d);font-size:1.7rem;line-height:1.25;margin:0 0 6px;text-wrap:balance}
+h2{font-family:var(--font-d);font-size:1.15rem;margin:0 0 4px;text-wrap:balance}
+p{margin:0}
+.sub{color:var(--muted);max-width:68ch}
+.sec{display:flex;flex-direction:column;gap:14px}
+.note{color:var(--muted);font-size:.86rem;max-width:72ch}
+.legend{display:flex;flex-wrap:wrap;gap:8px;font-size:.8rem}
+.tag{display:inline-block;padding:1px 9px;border-radius:999px;font-size:.76rem;font-weight:600;white-space:nowrap}
+.t-ok{background:var(--ok-bg);color:var(--ok)}
+.t-part{background:var(--part-bg);color:var(--part)}
+.t-miss{background:var(--miss-bg);color:var(--miss)}
+.t-skip{background:var(--skip-bg);color:var(--skip)}
+/* flow */
+.flow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.stage{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.stage h3{margin:0;font-size:.95rem}
+.stage .what{font-size:.8rem;color:var(--muted)}
+.chip{display:flex;flex-direction:column;gap:2px;padding:7px 9px;border-radius:6px;font-size:.8rem;min-width:0;overflow-wrap:anywhere}
+.chip b{font-weight:600}
+.arrow{color:var(--muted);text-align:center;font-size:.8rem}
+@media(max-width:860px){.flow{grid-template-columns:1fr}}
+/* table */
+.tw{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+table{border-collapse:collapse;width:100%;min-width:760px;font-size:.86rem}
+th,td{padding:9px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+th{font-size:.76rem;letter-spacing:.03em;color:var(--muted);font-weight:600;background:var(--bg)}
+tr:last-child td{border-bottom:0}
+td.n{font-variant-numeric:tabular-nums}
+/* bars */
+.bars{display:flex;flex-direction:column;gap:9px}
+.bar{display:grid;grid-template-columns:minmax(120px,210px) 1fr 64px;gap:10px;align-items:center;font-size:.84rem}
+.track{height:14px;background:var(--line);border-radius:3px;overflow:hidden}
+.fill{height:100%;background:var(--accent)}
+.fill.low{background:var(--part)}
+.val{font-variant-numeric:tabular-nums;text-align:right;font-weight:600}
+@media(max-width:560px){.bar{grid-template-columns:1fr 1fr 56px}.bar .lab{grid-column:1/-1}.bar{grid-template-columns:1fr 56px}}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.card h3{margin:0;font-size:.98rem}
+ol,ul{margin:0;padding-left:1.15rem;display:flex;flex-direction:column;gap:5px;font-size:.88rem}
+.rule{border-left:3px solid var(--accent);padding:8px 12px;background:var(--accent-soft);border-radius:0 6px 6px 0;font-size:.9rem}
+.compare{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+code{font-size:.82rem;background:var(--bg);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+
+.gantt{display:flex;flex-direction:column;gap:6px;font-size:.82rem;min-width:620px}
+.gh,.gr{display:grid;grid-template-columns:200px repeat(6,1fr);gap:4px;align-items:center}
+.gh span{color:var(--muted);font-size:.74rem;text-align:center}
+.gl{color:var(--fg)}
+.gb{height:14px;background:var(--accent);border-radius:3px}
+.gb.ms{background:var(--part)}
+.gr{padding:3px 0;border-bottom:1px solid var(--line)}
+.card:has(.gantt){overflow-x:auto}
+</style>
+
+<div class="wrap">
+<header class="sec">
+  <h1>안심약국 데이터 반영 지도</h1>
+  <p class="sub">2026-11-27 기준. 오늘 모은 자료가 서비스의 어느 단계에 들어가는지, 지금 상태가 어떤지, 어떤 순서로 반영할지 한 장에 정리했어요. 수치는 이 대화에서 직접 센 값만 적었고, 아직 세지 않은 값은 "미측정"으로 표시했어요.</p>
+  <div class="rule"><b>원칙(2026-11-27 결정)</b> 성분·분류는 약사법, 대한민국약전, 의약품등 분류번호 규정과 공식 코드로만 연결해요. 이름이 비슷하다는 이유로 추정하지 않고, 근거가 없으면 "확인할 수 없어요"로 보여줘요. 최종 문구는 약사 확인을 받아요.</div>
+</header>
+
+<section class="sec">
+  <h2>1. 서비스 흐름과 데이터</h2>
+  <p class="note">위쪽이 서비스 단계, 아래쪽이 그 단계에서 쓰는 데이터예요.</p>
+  <div class="legend">
+    <span class="tag t-ok">확보·적재</span><span class="tag t-part">확보, 적재·검증 전</span><span class="tag t-miss">미확보</span><span class="tag t-skip">제외</span>
+  </div>
+  <div class="flow">
+    <div class="stage"><h3>① 처방전·약봉투 읽기</h3><div class="what">OCR로 약 이름, 상병코드, 용법을 뽑아요.</div>
+      <div class="chip t-ok"><b>상병마스터(심평원)</b>상병코드 검증 코드 작성 완료, DB 적재는 사용자 실행 전</div>
+      <div class="chip t-part"><b>심평원 코드테이블</b>서식·종별 등 215행. 받기 전, 쓰임 작음</div>
+      <div class="chip t-part"><b>OCR 평가용 이미지</b>합성 3,200장 보유(계획서 기준), 실제 사진 50~100장은 12/5부터 수집</div>
+    </div>
+    <div class="stage"><h3>② 약 찾기</h3><div class="what">읽은 이름을 품목기준코드로 연결해요.</div>
+      <div class="chip t-ok"><b>의약품 허가 상세</b>적재 완료</div>
+      <div class="chip t-ok"><b>의약품 표준코드(BarCodeData)</b>품목 97,969개. 오늘 폴더에 배치</div>
+      <div class="chip t-ok"><b>낱알식별 정보</b>25,496건 적재(계획서 기준). 모양·색·각인 검색용</div>
+    </div>
+    <div class="stage"><h3>③ 성분 연결</h3><div class="what">약 → 성분코드. 공식 코드만 써요.</div>
+      <div class="chip t-ok"><b>급여목록 주성분코드</b>적재 완료. 공백 있음</div>
+      <div class="chip t-part"><b>표준코드 일반명코드·ATC</b>앞 4자리 99.6% 일치. 공백 14,970건 중 6,066건에 일반명코드</div>
+      <div class="chip t-miss"><b>DUR API의 성분코드</b>수집 스크립트 작성, 실행 전</div>
+      <div class="chip t-part"><b>약전·분류번호 규정</b>본문 확보, 별표 미확보</div>
+    </div>
+    <div class="stage"><h3>④ 금기·주의 확인</h3><div class="what">병용·연령·임부·노인 규칙을 대조해요.</div>
+      <div class="chip t-ok"><b>DUR 규칙 28,502건</b>적재 완료</div>
+      <div class="chip t-part"><b>병용금기표 (식약처 고시 2026-52)</b>2026.7 약제 세부사항 부록. 대조 전</div>
+      <div class="chip t-skip"><b>DUR 성분정보·1일 최대투여량·재평가</b>계획서 범위 밖(처방 적정성 판단 제외). 선택</div>
+      <div class="chip t-miss"><b>회수·판매중지·안전성 속보</b>출처 확인 전</div>
+    </div>
+    <div class="stage"><h3>⑤ 안내 문구</h3><div class="what">약사법 시행규칙 제15조의6 항목에 맞춰요.</div>
+      <div class="chip t-ok"><b>e약은요 4,746건</b>적재 완료. 일반의약품 중심</div>
+      <div class="chip t-ok"><b>약사법·시행령·시행규칙</b>확보</div>
+      <div class="chip t-part"><b>약국 약제업무 관리지침(KOPS 2020)</b>복약지도 업무 참고</div>
+      <div class="chip t-skip"><b>투약이력 API·스크래핑 연동, 민간 DB(KPIC 등)</b>제외. 사용자가 본인 파일을 올리는 방식은 계획서의 2차(확인 후)</div>
+    </div>
+  </div>
+</section>
+
+<section class="sec">
+  <h2>2. 오늘 잰 숫자</h2>
+  <p class="note">막대는 비율이에요. 모두 이 대화에서 직접 센 값이에요.</p>
+  <div class="cols">
+    <div class="card">
+      <h3>의약품 표준코드의 채움률과 공백 해소 효과</h3>
+      <div class="bars">
+        <div class="bar"><span class="lab">일반명코드 채움(97,969 중 50,267)</span><div class="track"><div class="fill low" style="width:51.3%"></div></div><span class="val">51.3%</span></div>
+        <div class="bar"><span class="lab">ATC 채움(69,265)</span><div class="track"><div class="fill" style="width:70.7%"></div></div><span class="val">70.7%</span></div>
+        <div class="bar"><span class="lab">코드 공백 14,970건 중 일반명코드 얻음</span><div class="track"><div class="fill low" style="width:40.5%"></div></div><span class="val">40.5%</span></div>
+        <div class="bar"><span class="lab">코드 공백 14,970건 중 ATC 얻음</span><div class="track"><div class="fill" style="width:90.2%"></div></div><span class="val">90.2%</span></div>
+      </div>
+      <p class="note">일반명코드로 메워지는 공백은 6,066건이고 약 8,904건이 남아요. 이미 코드가 있는 20,201건과 비교하면 앞 4자리 99.6%, 9자리 84.8%가 같아요. ATC는 약효 분류 참고로만 쓰고 DUR 규칙 연결에는 쓰지 않아요.</p>
+    </div>
+    <div class="card">
+      <h3>DUR 규칙이 시판 약에 연결되는 비율 (정확 일치)</h3>
+      <div class="bars">
+        <div class="bar"><span class="lab">전체 28,502건</span><div class="track"><div class="fill" style="width:81.1%"></div></div><span class="val">81.1%</span></div>
+        <div class="bar"><span class="lab">병용, 양쪽 모두</span><div class="track"><div class="fill" style="width:75.1%"></div></div><span class="val">75.1%</span></div>
+        <div class="bar"><span class="lab">노인주의</span><div class="track"><div class="fill" style="width:75.9%"></div></div><span class="val">75.9%</span></div>
+        <div class="bar"><span class="lab">임부금기</span><div class="track"><div class="fill low" style="width:64.9%"></div></div><span class="val">64.9%</span></div>
+        <div class="bar"><span class="lab">연령금기</span><div class="track"><div class="fill low" style="width:50.7%"></div></div><span class="val">50.7%</span></div>
+      </div>
+      <p class="note">70% 기준: 전체와 병용은 통과, 연령·임부는 미달. 앞 6자리 보완 수치는 성분+함량 구조를 잘못 알고 잰 값이라 앞 4자리로 다시 재야 해요.</p>
+    </div>
+  </div>
+  <div class="card">
+    <h3>주성분코드가 없는 정상 약</h3>
+    <p>정상 약 35,187건 중 <b>14,970건(약 42.5%)</b> — 11/27 직접 센 값(<code>measure_kpis_link.py</code>, <code>diag_nocode.sql</code> 둘 다 같아요).</p>
+    <p class="note">연결률 문서의 13,862건은 이 값과 달라서 수정이 필요해요. 표준코드로 6,066건에 일반명코드가 생기고(앞 4자리 성분 단위로만), 약 8,904건이 남아요. DUR API 결과(경로 2)는 일부만 받았어요(병용금기 28,300행). 같은 시각에 정상 약 중 효능·용법·주의사항 문서 ID가 없는 약이 11,714건(약 33%) 있어요. 이 약들은 DUR 품목정보 API에 없는 약이에요(API 23,510건, 문서 ID 없는 40건 표본 40건 모두 미수록).</p>
+  </div>
+</section>
+
+
+<section class="sec">
+  <h2>3. 주성분코드가 없는 약, 어떻게 판단하고 처리하나</h2>
+  <p class="note">"주성분코드 공백"을 한 가지 문제로 보지 않고 네 가지 질문으로 나눠요. 질문마다 쓰는 코드와 데이터가 달라요.</p>
+  <div class="cols">
+    <div class="card"><h3>판단: 공백의 의미</h3>
+      <ul>
+        <li>9자리 주성분코드는 심평원 급여 체계의 코드예요. 급여 이력이 없는 약은 비는 것이 자연스러워요(허가 상세 2,442건 중 EDI 코드 있음 50.2%).</li>
+        <li>우리 14,970건이 정확히 어떤 약인지(전문/일반, 급여 이력)는 <code>diag_nocode.sql</code> 결과가 나와야 말할 수 있어요.</li>
+        <li>공백은 "약을 못 찾음"이 아니에요. 제품 식별과 성분 확인은 따로 판단해요.</li>
+      </ul></div>
+    <div class="card"><h3>서비스에서 갈리는 네 질문</h3>
+      <ul>
+        <li><b>이 약이 무엇인가</b> — 품목기준코드. 공백과 무관</li>
+        <li><b>효능·용법·주의</b> — 허가정보 본문. 공백과 무관</li>
+        <li><b>DUR 규칙이 걸리나</b> — DUR성분코드(<code>D…</code>)로 연결</li>
+        <li><b>급여 여부·상한금액</b> — 주성분코드·급여목록. 공백이면 "급여 정보 없음"으로 표시</li>
+      </ul></div>
+  </div>
+
+  <div class="card">
+    <h3>처리 순서(위에서부터 시도, 근거 없으면 멈춤)</h3>
+    <div class="bars">
+      <div class="bar"><span class="lab">S1 주성분코드 있음</span><div class="track"><div class="fill" style="width:57.5%"></div></div><span class="val">20,217</span></div>
+      <div class="bar"><span class="lab">S2 코드 없음 → 표준코드 일반명코드(앞 4자리 성분 단위)</span><div class="track"><div class="fill low" style="width:17.2%"></div></div><span class="val">6,066</span></div>
+      <div class="bar"><span class="lab">S3 코드 없음 → 허가정보 주성분(M코드)으로 성분 확인</span><div class="track"><div class="fill low" style="width:0%"></div></div><span class="val">측정 대기</span></div>
+      <div class="bar"><span class="lab">S4 근거 없음 → "확인할 수 없어요"</span><div class="track"><div class="fill low" style="width:25.3%"></div></div><span class="val">≤ 8,904</span></div>
+    </div>
+    <p class="note">정상 약 35,187건 기준. S1·S2는 직접 센 값이에요. S3는 허가 상세 전량 수집 뒤에 세요. S4는 S2 이후 남은 8,904건이 최대치이고, S3가 이만큼 줄여요. 정확한 값은 <code>report_ingredient_coverage.py</code>가 한 번에 내요.</p>
+  </div>
+
+  <div class="cols">
+    <div class="card"><h3>결측이 남는 곳(지금 알고 있는 범위)</h3>
+      <ul>
+        <li><b>주성분코드(9자리)</b>: S2·S3로 성분은 확인해도 9자리 코드는 채우지 않아요(성분+함량+제형 구조라 앞 4자리 성분 단위로만 연결).</li>
+        <li><b>규칙 연결</b>: 서비스가 쓰는 규칙(<code>dur_rules</code>)은 심평원식 9자리 성분코드 기준이라, 허가 M코드 → 같은 품목에서 확인되는 주성분코드 앞 4자리로 1:1일 때만 연결해요. 1:N이면 보류하고, 앞 4자리 사용은 약사 확인 뒤에 열어요.</li>
+        <li><b>효능·용법·주의 본문</b>: 허가 상세 2,442건 확인 시 100%. 전량 수집 뒤 숫자로 확정.</li>
+        <li><b>급여 정보</b>: 비급여는 원래 없음. 결측이 아니라 "해당 없음"으로 표시.</li>
+      </ul></div>
+    <div class="card"><h3>서비스 화면 규칙</h3>
+      <ul>
+        <li>성분 근거가 없으면 병용·연령·임부 판단을 하지 않고 "성분을 확인할 수 없어요"</li>
+        <li>DUR 항목이 0건이라도 "안전하다"고 쓰지 않아요</li>
+        <li>이름 유사도만으로 성분을 정하지 않아요(자동 확정 금지)</li>
+        <li>최종 문구는 약사 확인을 받아요</li>
+      </ul></div>
+  </div>
+
+  
+  <div class="cols">
+    <div class="card"><h3>화면 판정 흐름(구현: <code>app/services/ingredient_status.py</code>)</h3>
+      <ol>
+        <li>표준코드·품목기준코드가 정확히 맞을 때만 약을 자동 확정, 아니면 후보 선택 화면</li>
+        <li>허가 본문(효능·용법·주의사항)은 성분 확인과 상관없이 항상 표시</li>
+        <li>주성분코드 있음 → 성분·급여 정보 사용 / 없음 → 허가 M코드 있으면 "허가정보 기준", 없으면 "확인할 수 없어요"</li>
+        <li>규칙 연결: 전체 성분 연결 → 규칙 조회 / 일부 → 부분 경고 / 없음 → "확인할 수 없어요"</li>
+        <li>나이·임신 입력이 있을 때만 연령·노인·임부 규칙 적용, 없으면 "개인화 판단 안 함"</li>
+        <li>DUR 0건은 "안전"이라고 쓰지 않고, 모든 화면에 출처·기준일과 약사 확인 안내</li>
+      </ol></div>
+    <div class="card"><h3>외부 자료(Manus) 반영 결과</h3>
+      <ul>
+        <li><b>채택</b>: 상태 분리 개념, 매칭 근거 기록, 신규·미등재 약 안내 분기, 프롬프트 금지 규칙, 해시 기반 증분 재처리</li>
+        <li><b>제외</b>: 성분명 이름 일치로 DUR 자동 확정, 하드코딩 alias, 샘플 코드를 사실로 쓰는 것</li>
+        <li><b>보류</b>: 새 테이블 스키마 전체, Redis·Dead Letter Queue·관리자 콘솔(12/11 동결 전 범위 밖)</li>
+        <li><b>주의</b>: 임계값 조정에는 v2_val만 사용. v2_test는 12/21 전까지 열지 않아요.</li>
+      </ul></div>
+  </div>
+
+  <div class="card">
+    <h3>11,714건(문서 ID 없음) 처리</h3>
+    <div class="bars">
+      <div class="bar"><span class="lab">허가 상세 API로 받은 표본 2,442건 중 3종 본문 있음</span><div class="track"><div class="fill" style="width:100%"></div></div><span class="val">100%</span></div>
+    </div>
+    <p class="note">원인: DUR 품목정보 API에 수록되지 않은 약(API 23,510건 vs 정상 35,187건). 해결: 식약처 허가정보 상세 API로 효능·용법·주의사항 본문 보충. 전량 수집이 끝나면 11,714건 전체의 채움률로 확정해요.</p>
+  </div>
+</section>
+
+<section class="sec">
+  <h2>데이터별 수집·처리·구현 지점·일정</h2>
+  <p class="note">일정은 API 일일 한도에 따라 하루 이틀 밀릴 수 있어요. 완료 표시는 직접 확인한 것만 했어요.</p>
+  <div class="tw"><table>
+    <thead><tr><th>데이터</th><th>수집 방법</th><th>처리</th><th>서비스 구현 지점</th><th>일정</th><th>상태</th></tr></thead>
+    <tbody>
+      <tr><td>허가 상세(11,714건 보충)</td><td><code>fetch_permit_detail.py</code>, 하루 8,000건</td><td><code>load_permit_detail.py</code>(점검 후 <code>--apply</code>): 새 테이블 2개에 본문·M코드 저장, doc_id 빈 정상 약만 채움</td><td>⑤ 안내 문구 (효능·용법·주의사항)</td><td>11/27 수집, 11/28 적재</td><td><span class="tag t-part">수집 중, 적재 코드 작성 완료</span></td></tr>
+      <tr><td>DUR 필수 4종(병용·연령·임부·노인)</td><td><code>fetch_dur_api.py --download</code>, 약 8,111회</td><td>품목 → <code>D</code>코드 표, M코드 → D코드 대응표</td><td>③ 성분 연결, ④ 금기·주의</td><td>11/27~11/29(한도에 따라)</td><td><span class="tag t-part">일부 수집</span></td></tr>
+      <tr><td>DUR 나머지 4종</td><td>같은 스크립트 <code>--ops</code></td><td>선택 기능용 (처방 적정성 판단은 계획서 범위 밖)</td><td>선택</td><td>필수 4종 이후 1일</td><td><span class="tag t-skip">선택</span></td></tr>
+      <tr><td>표준코드(BarCodeData)</td><td>배치 완료</td><td>일반명코드 앞 4자리 성분 연결(약사 확인 전 사용 보류)</td><td>③ 성분 연결(S2)</td><td>약사 확인 후</td><td><span class="tag t-part">측정 완료</span></td></tr>
+      <tr><td>병용금기표(고시 2026-52)</td><td>PDF에서 추출(1,680행, 유효 1,645쌍)</td><td>공식 코드표로만 코드 연결, DUR과 대조</td><td>④ 병용금기 검증</td><td>11/28~11/29</td><td><span class="tag t-part">추출 완료</span></td></tr>
+      <tr><td>성분 상태 판정 모듈</td><td>코드 작성, 단위 테스트 6건 통과</td><td>성분 확인·규칙 연결·급여 문구·개인화 조건을 한 곳에서 판정</td><td>③ 성분 연결, ④ 금기·주의, ⑤ 안내 문구</td><td>11/28 서비스에 연결</td><td><span class="tag t-part">작성 완료, 연결 전</span></td></tr>
+      <tr><td>상병마스터(KCD)</td><td>패치와 적재 스크립트 작성 완료</td><td>적용 → 적재 → 서버 재시작</td><td>① 처방전 읽기</td><td>11/27</td><td><span class="tag t-part">실행 전</span></td></tr>
+      <tr><td>약전·분류번호 별표</td><td>사용자 다운로드(법제처)</td><td>분류 기준 읽기</td><td>③ 성분 연결의 근거</td><td>11/28</td><td><span class="tag t-miss">미확보</span></td></tr>
+      <tr><td>낱알식별, e약은요, DUR 규칙 28,502건</td><td>적재 완료</td><td>–</td><td>② 약 찾기, ⑤ 안내 문구, ④</td><td>–</td><td><span class="tag t-ok">완료</span></td></tr>
+      <tr><td>생활수칙, 회수·안전성 정보</td><td>이용 조건·출처 확인 필요</td><td>확인 전에는 쓰지 않음</td><td>⑤ 안내 문구</td><td>11/30 확인</td><td><span class="tag t-miss">미확인</span></td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="card">
+    <h3>일정 막대(11/27 ~ 12/4)</h3>
+    <div class="gantt">
+      <div class="gh"><span></span><span>11/27</span><span>11/28</span><span>11/29</span><span>11/30</span><span>12/1~3</span><span>12/4</span></div>
+      <div class="gr"><span class="gl">허가 상세 수집·적재</span><span class="gb" style="grid-column:2/4"></span></div>
+      <div class="gr"><span class="gl">DUR 필수 4종 수집</span><span class="gb" style="grid-column:2/5"></span></div>
+      <div class="gr"><span class="gl">M→D 대응표·연결률 측정</span><span class="gb" style="grid-column:4/6"></span></div>
+      <div class="gr"><span class="gl">병용금기표 대조</span><span class="gb" style="grid-column:3/5"></span></div>
+      <div class="gr"><span class="gl">약전·분류번호 확보</span><span class="gb" style="grid-column:3/4"></span></div>
+      <div class="gr"><span class="gl">생활수칙 이용조건 확인</span><span class="gb" style="grid-column:5/6"></span></div>
+      <div class="gr"><span class="gl">약사 확인 질문 목록</span><span class="gb" style="grid-column:6/7"></span></div>
+      <div class="gr"><span class="gl">초기 모델(12/4)</span><span class="gb ms" style="grid-column:7/8"></span></div>
+    </div>
+    <p class="note">막대는 계획 구간이에요. 한도와 확인 결과에 따라 달라질 수 있어요.</p>
+  </div>
+</section>
+
+<section class="sec">
+  <h2>4. 검토한 쟁점과 판단</h2>
+  <div class="compare">
+    <div class="card"><h3>DUR 병용금기 vs 급여 승인</h3>
+      <ul>
+        <li>병용금기 성분은 DUR 데이터와 급여 기준이 같은 식약처 고시 목록을 써요. 급여 세부사항은 이 성분을 요양급여로 인정하지 않고, 부득이한 사용은 사유를 적어 심평원이 인정하는 예외가 있어요.</li>
+        <li>사전승인과 허가초과 승인은 약제별 고시 절차예요. 허가초과 비급여 승인에는 안전성·유효성 평가 절차도 들어 있어요.</li>
+        <li>둘 다 DUR API 8개 작업 항목에는 필드가 없었어요.</li>
+      </ul>
+      <p class="note">화면: DUR 병용금기 여부만 보여주고, 승인이 필요할 수 있는 약은 "처방한 병원에 확인하세요"로 안내해요. 암질심이 안전성 승인인지는 아직 확인하지 못했어요.</p>
+    </div>
+    <div class="card"><h3>"DUR에 항목이 없음" 표기</h3>
+      <ul>
+        <li>0건은 공식 DUR 데이터에 항목이 없다는 뜻이에요. 안전하다는 뜻이 아니에요.</li>
+        <li>화면 문구는 "공식 DUR 자료에서 확인된 항목이 없어요" 정도로 하고 "안전" 표현은 쓰지 않아요.</li>
+        <li>성분코드가 없는 약은 "확인할 수 없어요"로 보여줘요.</li>
+      </ul>
+    </div>
+    <div class="card"><h3>제외하는 것</h3>
+      <ul>
+        <li>심평원 투약이력 API·스크래핑 연동: 본인 인증과 민감정보 문제, 5주 일정(사용자가 본인 파일을 올리는 방식은 계획서의 2차·확인 후)</li>
+        <li>약학정보원·퍼스트디스 등 민간 DB: 상용 라이선스, 공식 출처 원칙</li>
+        <li>수가코드, 약국 개설·복무 규정: 복약지도 안내와 관계가 없어요(수가코드는 쓰임이 생기면 재검토)</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="sec">
+  <h2>5. 확보 목록과 반영 방법</h2>
+  <div class="tw"><table>
+    <thead><tr><th>데이터</th><th>서비스에서의 쓰임</th><th>상태</th><th>반영 방법</th><th>누가</th></tr></thead>
+    <tbody>
+      <tr><td>의약품 표준코드(BarCodeData)</td><td>품목기준코드 ↔ 일반명코드·ATC</td><td><span class="tag t-part">배치 완료</span></td><td>연결률 측정 → 같은 코드 체계로 확인되면 별도 테이블로 적재(출처 표기). 확인 전에는 연결에 쓰지 않아요.</td><td>Mac에서 스크립트 실행, 결과 확인</td></tr>
+      <tr><td>ATC 색인(6,996행)</td><td>약효 분류 이름 사전</td><td><span class="tag t-part">배치 완료</span></td><td>코드 → 이름 사전 테이블. 약효군 중복 안내의 보조</td><td>제가 적재 코드 작성</td></tr>
+      <tr><td>DUR 8개 작업 전량</td><td>금기·주의 규칙, 성분코드(INGR_CODE)</td><td><span class="tag t-miss">실행 전</span></td><td><code>fetch_dur_api.py</code> 개수 확인 → 내려받기(일 7,000건 예산, 이어받기) → 품목 → 성분코드 표 작성</td><td>Mac에서 실행</td></tr>
+      <tr><td>병용금기표(식약처 고시 2026-52)</td><td>DUR 결과의 교차 검증 기준</td><td><span class="tag t-part">PDF 안에 있음</span></td><td>부록 1을 CSV로 추출해 DUR 병용 규칙과 대조</td><td>제가 추출</td></tr>
+      <tr><td>상병마스터</td><td>상병코드 검증</td><td><span class="tag t-part">코드 작성 완료</span></td><td>패치 적용 → 적재 → 서버 재시작</td><td>Mac에서 실행</td></tr>
+      <tr><td>약전 별표 1~6, 분류번호 별표</td><td>성분·분류 기준 근거</td><td><span class="tag t-miss">미확보</span></td><td>법제처에서 받아 <code>docs/ref/law/</code>에 배치 → 분류 기준 읽기</td><td>사용자 다운로드</td></tr>
+      <tr><td>최신 요양급여 기준 규칙 등</td><td>급여 원칙 참고</td><td><span class="tag t-miss">미확보</span></td><td>법제처에서 최신본 다운로드(2023 모음집은 구판)</td><td>사용자 다운로드</td></tr>
+      <tr><td>낱알식별 정보</td><td>모양·색·각인으로 약 찾기</td><td><span class="tag t-ok">적재 완료</span></td><td>계획서 기준 25,496건. 낱알 단독 3,579건은 허가 상태 미확인이라 정상 필터에서 제외</td><td>–</td></tr>
+      <tr><td>KCD-9 분류표</td><td>상병 분류의 최신 기준</td><td><span class="tag t-miss">미확보</span></td><td>koicd.kr에서 다운로드, 이용 조건 확인</td><td>사용자 다운로드</td></tr>
+      <tr><td>회수·판매중지, 안전성 속보·서한</td><td>시행규칙 제15조의2 확인 항목</td><td><span class="tag t-miss">출처 미확인</span></td><td>제공 API·파일 여부부터 확인</td><td>함께 확인</td></tr>
+      <tr><td>심평원 코드테이블(15067468)</td><td>처방전 종별·서식 정리</td><td><span class="tag t-part">페이지 확인</span></td><td>CSV 215행, 출처표시 조건. 다운로드 허락 후 받기</td><td>허락 시 제가 받음</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="sec">
+  <h2>6. 일정에 맞춘 순서</h2>
+  <p class="note">12/4 초기 모델과 12/21 단일 시험 채점이 기준이에요. 시험 데이터(v2_test)는 12/21 전까지 열지 않아요.</p>
+  <div class="cols">
+    <div class="card"><h3>오늘(11/27)</h3>
+      <ol>
+        <li>BarCodeData·ATC 배치(완료)</li>
+        <li>연결률 측정 스크립트 실행, 결과 공유</li>
+        <li>KCD 패치 적용과 적재, DUR 개수 확인</li>
+        <li>약전·분류번호 별표 다운로드</li>
+      </ol></div>
+    <div class="card"><h3>11/28</h3>
+      <ol>
+        <li>DUR 전량 수집 시작(일 예산 안에서 이어받기)</li>
+        <li>병용금기표 추출과 DUR 대조</li>
+        <li>성분 연결 4자리 기준으로 재측정</li>
+        <li>화면 문구(확인할 수 없어요 / DUR 항목 없음) 반영</li>
+      </ol></div>
+    <div class="card"><h3>12/4 전까지</h3>
+      <ol>
+        <li>약사 확인용 질문 목록 작성(분류 기준, 문구)</li>
+        <li>검증용 데이터(v2_val) 생성, 분리 정책 유지</li>
+        <li>실제 사진 50~100장 수집 준비(12/5부터 수집, 가림 처리)</li>
+        <li>회수·안전성 정보는 출처 확인 후 일정에 편입(낱알식별은 이미 적재)</li>
+      </ol></div>
+  </div>
+</section>
+
+<section class="sec">
+  <h2>7. 아직 모르는 것</h2>
+  <ul>
+    <li>표준코드와 우리 DB 코드의 앞 4자리가 다른 89건의 원인, 9자리가 다른 15%의 원인</li>
+    <li>연결률 문서의 13,862건과 직접 센 14,970건의 차이 원인, DUR 품목정보 API가 11,714건을 수록하지 않은 이유(수록 안 된 사실만 확인, 사유는 확인할 수 없어요)</li>
+    <li>암질환심의위원회 승인의 성격(안전성 포함 여부), 약제별 사전승인 목록</li>
+    <li><code>biz.kpis.or.kr</code> 사이트의 이용 조건과 운영기관(직접 열지 못했어요)</li>
+    <li>표준코드·KCD-9·ATC 색인의 재사용 조건</li>
+    <li>약전·분류번호 별표의 내용, 최종 분류 규칙(약사 확인 필요)</li>
+  </ul>
+</section>
+</div>
+
+</body></html>

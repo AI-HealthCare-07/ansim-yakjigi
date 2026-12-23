@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>안심약지기 발견·시정·보완 기록</title>
+<meta name="claude:search" content="개인 프로젝트 안심약지기를 Claude와 함께 만들며 찾은 오류와 원인, 고친 방법, 재발 방지 조치를 날짜순으로 모은 기록 페이지. 종류별 색 이름표와 거르기 버튼, 검증 장치가 쌓인 순서, 종류별 건수 막대가 있다. 회고, 문제 해결 과정 기록, 결과보고서 자체평가 자료로 쓴다.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1416);--ink:light-dark(#14161a,#e8eeee);--mut:light-dark(#5b6266,#9fb0b1);--rule:light-dark(#dfe5e6,#24302f);--teal:light-dark(#0b5d63,#5fc3c9);--card:light-dark(#f6f8f8,#121c1e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans KR",-apple-system,"Apple SD Gothic Neo",sans-serif;overflow-x:clip}
+.w{max-width:1100px;margin:0 auto;padding:0 18px}
+h1{font-size:clamp(28px,5vw,44px);line-height:1.12;margin:0 0 10px;font-weight:700}
+h2{font-size:22px;margin:0 0 12px;font-weight:700}
+.mut{color:var(--mut)}
+.tag{display:inline-block;font-size:12.5px;font-weight:500;border-radius:6px;padding:1px 8px;margin:0 6px 4px 0}
+.acc{--f:light-dark(#FAECE7,#4A1B0C);--t:light-dark(#712B13,#F5C4B3)}.dat{--f:light-dark(#EEEDFE,#26215C);--t:light-dark(#3C3489,#CECBF6)}.sec{--f:light-dark(#FCEBEB,#501313);--t:light-dark(#791F1F,#F7C1C1)}.ops{--f:light-dark(#FAEEDA,#412402);--t:light-dark(#633806,#FAC775)}.ui{--f:light-dark(#E1F5EE,#04342C);--t:light-dark(#085041,#9FE1CB)}.env{--f:light-dark(#EFEFEF,#2C2C2C);--t:light-dark(#444444,#D1D1D1)}
+.tag{background:var(--f);color:var(--t)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+.hero{background:var(--teal);color:#fff;padding:34px 0 30px}
+.hero .mut{color:#cfe9ea}
+.hero p{max-width:720px;margin:0 0 18px}
+.flow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:16px}
+.flow div{background:rgba(255,255,255,.12);border-radius:10px;padding:12px}
+.flow b{display:block;font-size:18px}
+.flow span{font-size:13.5px;color:#d7eeee}
+@media(max-width:600px){.flow{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<header class="hero"><div class="w">
+<div class="mut" style="font-size:14px">개인 프로젝트 · 넥스트러너스 AI 헬스케어 7기 · 신혜원</div>
+<h1>결함 발견·시정·보완 기록</h1>
+<p>개발 기간(2026-11-25 ~ ) 중 확인된 결함의 발견 경위, 원인, 조치, 재발 방지 조치. Claude(Anthropic)와의 협업 과정에서 수행. 결과보고서 '피드백 반영' 및 자체평가 '문제 해결 과정' 항목의 근거 자료.</p>
+<div class="flow">
+<div><b>① 발견</b><span>단위·통합 시험, 화면 점검, 자동 검사기</span></div>
+<div><b>② 원인</b><span>로그·응답 코드·데이터로 확인</span></div>
+<div><b>③ 시정</b><span>코드·데이터·설정 수정</span></div>
+<div><b>④ 보완</b><span>시험·검사 규칙·운영 절차 추가</span></div>
+</div>
+<div class="mut" id="upd" style="font-size:13px;margin-top:14px"></div>
+</div></header>
+
+<style>
+.sum{padding:28px 0 8px}
+.big{display:flex;flex-wrap:wrap;gap:22px;align-items:baseline;margin-bottom:14px}
+.big b{font-size:40px;line-height:1;color:var(--teal)}
+.bars .r{display:grid;grid-template-columns:118px minmax(0,1fr) 34px;gap:10px;align-items:center;margin:6px 0;font-size:14px}
+.bars .bar{height:14px;border-radius:4px;background:var(--f)}
+.bars .bar i{display:block;height:100%;border-radius:4px;background:var(--t)}
+</style>
+<section class="sum"><div class="w">
+<h2>분류별 건수: 정확성 결함 최다. 검사 불통과 시 원문 표시로 처리</h2>
+<div class="big"><span><b id="nTotal"></b> 건</span><span class="mut" id="nRange"></span></div>
+<div class="bars" id="bars"></div>
+</div></section>
+
+<style>
+.mil{padding:26px 0;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);margin-top:18px}
+.steps{display:grid;gap:0}
+.st{display:grid;grid-template-columns:70px minmax(0,1fr);gap:12px;padding:8px 0;border-left:3px solid var(--teal);padding-left:14px;margin-left:6px}
+.st .d{font-weight:700;color:var(--teal)}
+</style>
+<section class="mil"><div class="w">
+<h2>정확성 검증 체계 단계별 추가 이력</h2>
+<div class="steps" id="steps"></div>
+</div></section>
+
+<style>
+.list{padding:26px 0 40px}
+.fl{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+.fl button{font:inherit;font-size:14px;min-height:40px;padding:6px 14px;border-radius:20px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);cursor:pointer}
+.fl button[aria-pressed=true]{background:var(--teal);color:#fff;border-color:var(--teal)}
+.fl button:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:12px}
+.c{background:var(--card);border:1px solid var(--rule);border-radius:12px;padding:14px 16px}
+.c h3{font-size:16.5px;margin:4px 0 8px;line-height:1.4}
+.c dl{margin:0;display:grid;grid-template-columns:44px minmax(0,1fr);gap:4px 8px;font-size:14.5px}
+.c dt{font-weight:700;color:var(--mut)}
+.c dd{margin:0}
+.c .dt{font-size:13px;color:var(--mut)}
+</style>
+<section class="list"><div class="w">
+<h2>일자별 기록</h2>
+<div class="fl" id="fl" role="group" aria-label="종류로 거르기"></div>
+<div class="cards" id="cards"></div>
+<p class="mut" style="font-size:13.5px;margin-top:18px">최종 제출일(2026-12-29)까지 추가 기록. 근거: 저장소 docs/ 일자별 개발 기록.</p>
+</div></section>
+
+<script>
+{
+const UPDATED="2026-12-18";
+const CAT={acc:"정확성",dat:"데이터",sec:"보안·개인정보",ops:"배포·운영",ui:"화면·사용성",env:"개발 환경"};
+const STEPS=[
+["11/27","공공 API 응답 429(일일 한도 초과)를 빈 값으로 저장하던 결함 수정. 429 수신 시 중단, 미기록"],
+["12/1","원문 내 HTML 표 태그 포함 문장, 비응급 문장의 응급 카드 표시 차단"],
+["12/4","서류 성명·출생연도와 회원 정보 대조. 동명·연도 불일치 시 본인 확인 절차"],
+["12/17","쉬운 설명 검사기: 원문 외 숫자, 원문 근거 없는 문장(원문과 글자 일치율 60% 미만), 반복, 길이"],
+["12/18 새벽","생성 모델 적용 범위를 효능(쓰임)으로 한정. 용법·주의는 처방전·식약처 원문 사용"],
+["12/18","단위 검사(숫자+단위 쌍 비교) 추가, CLOVA HCX-007 2차 판정, 사람 확인(O/X) 통과분만 사용"],
+["12/25 예정","평가용 별도 표본 800건 검사. 목표: 위험 오류 0건, 출력 오류율 1% 미만"]
+];
+const L=[
+["11/25","env","API 인증 실패(401), 모델 호출 실패(404)","키 문자열 접두사 중복, 사용 모델 지원 종료","키 값 수정, 모델명 claude-haiku-4-5-20251001로 변경","키 1개만 유지, 만료일(12/25) 전 교체 일정 등록"],
+["11/26","sec","약봉투 개인정보 가림 후 약국명 잔존","장식 글꼴 글자 인식 오류, 건물·출구 표현 미등록","위치 기반 가림 추가, 주소 표현 목록 보강","실물 약봉투 9장 검증, 약국 정보 잔존 0건"],
+["11/27","dat","허가 상세 1,727건 미수집","HTTP 429(일일 한도 초과)를 빈 응답으로 저장. '최근 허가 품목 미제공' 가설은 기각","429 수신 시 중단·미기록, 미수집분 재요청 옵션(--retry-none)","응답 코드 확인 후 원인 판단하는 절차 적용"],
+["11/27","dat","EDI 매핑 스크립트의 잘못된 판 선택 위험","열 선택 오류, 수정 시각 기준 파일 선택","해당 스크립트 사용 중지","판(기준일)을 명시하는 방식으로 대체"],
+["12/1","acc","안내 문장에 HTML 표 태그(<tbody> 등) 노출","원문 표가 텍스트로 변환되어 유입","표시 단계에서 제외","원문을 문장 단위로 재생성(12/2)"],
+["12/1","acc","응급 카드 과다 표시(지르텍 13문장)","이상반응 항목 전체에 응급 표시","행동 지시 문장만 표시","허용 문구 방식으로 전환, 점검 스크립트로 표본 검증(12/3)"],
+["12/1","ui","복약 알림 미작동","알림 시작일이 과거 처방일","과거 처방일은 당일부터 시작","날짜 계산 시험 추가"],
+["12/2","dat","약효 분류 규칙 불일치","분류번호 형식(04210)과 '42로 시작' 조건 불일치","정규식(0?42)으로 수정","분류 규칙 시험 추가"],
+["12/4","acc","흐린 진단서를 타인 서류로 판정","글자 인식 순서 역전으로 진단일을 생년월일로 인식","인접 줄 탐색, 생년월일 범위 조건 적용","성명 일치·연도 불일치 시 차단 대신 본인 확인"],
+["12/4","dat","남성 회원의 임부 금기 비활성 표시 실패","DB 성별 값 오입력(F)","값 수정","성별 코드 M·MALE 모두 인식"],
+["12/7","sec","refresh 토큰이 access 토큰으로 인증 통과","토큰 종류 미검사, 유효기간 1,440배 계산 오류","토큰 종류 검사, 유효기간 계산 수정","인증 시험 6건 추가, 전체 154건 통과"],
+["12/7","ops","AI 호출 실패 시 단일 오류 문구","오류 원인 미분류","원인별 오류 안내 분리","AI 미사용 시에도 서비스 완결 구조 유지"],
+["12/8","ops","DB 패치 오류가 성공으로 표시","psql 오류 시 종료 코드 0","ON_ERROR_STOP 적용","패치 전체를 단일 트랜잭션(BEGIN…COMMIT)으로 실행"],
+["12/8","ops","병합 요청(PR)이 develop 변경분을 main으로 병합","병합 요청의 기본 대상 브랜치가 main","대상 브랜치 develop 확인 후 병합","main → develop 재동기화(#16)"],
+["12/10","sec","서버 명령 이력에 비밀번호 기록","입력 위치 착오","비밀번호 변경, 해당 이력 삭제","비밀번호는 Password 프롬프트에서만 입력"],
+["12/10","dat","건강정보 문단 수 예상의 2배(35,652)","이전 실행분의 출처 URL에 안내 문구가 저장됨","해당 659건 삭제","동일 출처 덮어쓰기 방식으로 적재"],
+["12/11","dat","서버 의약품 데이터 0건","DB 재생성 단계 중복 실행","서버에 남은 백업 파일로 복구","DB 구조 백업과 참조 데이터 백업을 분리"],
+["12/11","sec","서버 .env 키 값 오입력","클립보드 경유 복사 오류","Mac에서 서버로 직접 전송","키는 대화에 입력하지 않고 사용자가 직접 입력"],
+["12/14","ui","본인 확인 카드 미표시","스캔 PDF가 서버에서 409로 차단(화면 위치 문제가 아님)","서버 응답 기준으로 원인 수정","화면 증상 확인 전 서버 응답 우선 확인"],
+["12/14","acc","동일 처방의 처방전·약봉투를 중복 처방으로 경고","동일 처방 여부 판단 로직 부재","동일 처방 판단 1~4단계 구현(12/15)","시연 서류로 재시험"],
+["12/16","acc","약봉투 '1회1정·하루1번·30일분' 행 인식률 0%","한 줄 형식, '번'·'일분' 글자 인식 오류","한 줄 형식 해석과 오인식 보정 추가","인식률 70.6%. 글자 위치 기반 행 묶기는 향후 과제"],
+["12/16","ops","nginx 설정 변경 미반영","설정 파일을 컨테이너에 파일 단위로 연결한 상태에서 git pull로 파일이 교체됨","nginx 컨테이너 재시작","설정 변경 시 재시작을 절차에 포함"],
+["12/18 새벽","acc","씬지로이드 용법 ㎍→mg(1,000배) 변환, 10 mg 생성","숫자 검사는 통과, 단위 변경 미검출","생성 모델 적용을 효능(쓰임)으로 한정","용법·주의는 원문 사용"],
+["12/18","acc","단위 검사 도입 후 세팍틸 오류 추가 검출","반감기 단위 '시간'을 'mL/분'으로 변환(숫자 동일)","숫자+단위 쌍 불일치 시 폐기","시험 6건 추가, 서비스 검사 2곳(상담·안내서) 적용"],
+["12/18","acc","규칙 검사 통과 '쓰임' 3건 오류","성분명 변형(텔미사르탄→토마미사르탄), HDL '증가→감소' 반전","CLOVA 2차 판정으로 검출, 사람 확인 목록 상단에 배치","성분명 일치·반의어 검사 규칙 추가 예정"],
+["12/18","dat","수유부 주의 667제품 중 99개 미연결","원본 EDI 38개 앞자리 0 누락(8자리), 일부 EDI 불일치","9자리 보정, 제품명 완전 일치 시 보조 연결","538품목 적재, EDI 매칭 누락 점검 결과 0건"],
+["12/18","ui","AI 사용 해제 버튼 비활성, 화면 간 상태 불일치","상담 화면 재사용 시 표시 미갱신","선택 버튼 2개로 분리, 전체 화면 상태 동시 갱신","원문 선택 시 국외 이전 동의 항목 미표시"],
+["12/18","ui","모바일 새로고침 시 빈 화면","진행 상태를 페이지 메모리에만 보관","오류 안내 표시, 당겨서 새로고침 차단","문서·화면 상태 복원(같은 탭 안, 6시간)"],
+["12/18","ops","배포 직후 HTTP 502","컨테이너 재생성 후 nginx가 이전 주소 참조","nginx 재시작","빌드 후 nginx 재시작을 배포 절차에 포함"],
+["12/18","ops","SSH 접속 시간 초과","서버 방화벽(ACG) 허용 IP와 접속 IP 불일치","현재 IP를 방화벽 22번 포트 허용 목록에 추가","IP 변경 시 방화벽 설정 우선 확인"],
+["12/18","env","CLOVA 검사 10건 전부 실패","Mac 기본 python3의 CA 인증서 미설치","인증서 묶음(certifi) 사용","연속 3건 오류 시 자동 중단 조건 추가"]
+];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+document.getElementById("upd").textContent="마지막 갱신 "+UPDATED;
+document.getElementById("nTotal").textContent=L.length;
+document.getElementById("nRange").textContent=L[0][0]+" ~ "+L[L.length-1][0]+" · 근거: 일자별 개발 기록";
+const cnt={};L.forEach(x=>cnt[x[1]]=(cnt[x[1]]||0)+1);
+const mx=Math.max(...Object.values(cnt));
+document.getElementById("bars").innerHTML=Object.keys(CAT).filter(k=>cnt[k]).sort((a,b)=>cnt[b]-cnt[a]).map(k=>`<div class="r ${k}"><span class="tag">${CAT[k]}</span><div class="bar"><i style="width:${cnt[k]/mx*100}%"></i></div><b>${cnt[k]}</b></div>`).join("");
+document.getElementById("steps").innerHTML=STEPS.map(s=>`<div class="st"><span class="d">${esc(s[0])}</span><span>${esc(s[1])}</span></div>`).join("");
+let cur="all";
+const fl=document.getElementById("fl");
+const draw=()=>{
+  fl.innerHTML=[["all","전체"],...Object.entries(CAT).filter(([k])=>cnt[k])].map(([k,v])=>`<button type="button" data-k="${k}" aria-pressed="${cur===k}">${v}${k==="all"?" "+L.length:" "+cnt[k]}</button>`).join("");
+  document.getElementById("cards").innerHTML=L.filter(x=>cur==="all"||x[1]===cur).slice().reverse().map(x=>`<article class="c ${x[1]}"><span class="tag">${CAT[x[1]]}</span><span class="dt">${esc(x[0])}</span><h3>${esc(x[2])}</h3><dl><dt>원인</dt><dd>${esc(x[3])}</dd><dt>시정</dt><dd>${esc(x[4])}</dd><dt>보완</dt><dd>${esc(x[5])}</dd></dl></article>`).join("");
+};
+fl.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;cur=b.dataset.k;try{sessionStorage.setItem("fixlog_f",cur)}catch(_){}draw()});
+try{const s=sessionStorage.getItem("fixlog_f");if(s&&(s==="all"||cnt[s]))cur=s}catch(_){}
+draw();
+addEventListener("claude:export",e=>e.detail.setRows("#cards",L.map(x=>({"날짜":x[0],"종류":CAT[x[1]],"발견":x[2],"원인":x[3],"시정":x[4],"보완":x[5]}))));
+}
+</script>
+</body></html>

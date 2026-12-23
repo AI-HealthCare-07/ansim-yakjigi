@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>안심약지기 전체 검토와 남은 일정</title>
+<meta name="claude:search" content="복약 안내 웹 서비스 개인 프로젝트의 첫날부터 현재까지 진행 기록을 검토한 보고 페이지. 단계별 타임라인 막대, 영역별 완료 현황, 우선순위를 붙인 보완 필요 목록, 직접 정할 항목, 오늘 일정과 마감까지 남은 날짜별 일정 표로 되어 있다. 프로젝트 회고, 진척 점검표, 마감 계획표라고도 부른다.">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;700;800&family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101418);--ink:light-dark(#101418,#eef1f4);--mute:light-dark(#5b6570,#a3adb8);--line:light-dark(#e3e7eb,#2a3138);--card:light-dark(#f6f7f9,#171c21);--yel:#ffd84a;--hi:light-dark(#c0392b,#ff8a7a);--mid:light-dark(#b26a00,#ffbf5a);--lo:light-dark(#2b5f9e,#8ab8ff);--ok:light-dark(#1f7a4d,#5fd49a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Manrope,"Noto Sans KR",sans-serif;line-height:1.15;margin:0}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+.note{color:var(--mute);font-size:14px}
+section{padding:26px 0;border-top:1px solid var(--line)}
+section>h2{font-size:26px;margin-bottom:6px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:700;white-space:nowrap}
+.b{display:inline-block;font-size:12px;font-weight:700;padding:1px 8px;white-space:nowrap}
+.b.h{background:var(--hi);color:#fff}.b.m{background:var(--mid);color:#101418}.b.l{background:var(--lo);color:#fff}.b.o{background:var(--ok);color:#fff}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--mute);font-size:12px}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+header{padding:34px 0 20px}
+header h1{font-size:clamp(28px,4.2vw,44px);font-weight:800;max-width:22ch}
+header p{max-width:72ch;margin:12px 0 0}
+.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:26px;padding-bottom:28px}
+.slab{background:var(--yel);color:#101418;padding:24px;display:grid;gap:14px;align-content:start}
+.slab .big{font:800 clamp(46px,7vw,72px)/1 Manrope}
+.slab .k{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.slab .k b{display:block;font:800 26px/1.1 Manrope}
+.slab .k span{font-size:14px}
+.tl h2{font-size:20px;margin-bottom:10px}
+.ph{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:10px;align-items:center;font-size:14px;padding:4px 0}
+.lane{position:relative;height:22px;background:var(--card)}
+.seg{position:absolute;top:0;bottom:0;background:var(--ink);color:var(--bg);font-size:11.5px;line-height:22px;padding:0 6px;white-space:nowrap;overflow:hidden}
+.seg.now{background:var(--hi);color:#fff}.seg.next{background:var(--mid);color:#101418}
+.axis{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:10px;font-size:12px;color:var(--mute)}
+.axis div:last-child{display:flex;justify-content:space-between}
+@media(max-width:860px){.top{grid-template-columns:1fr}}
+</style>
+<header class="wrap">
+  <h1>핵심 기능은 완성, 남은 위험은 공개 문서·운영과 검증 수치</h1>
+  <p>11/23 기획부터 12/22까지 개발 기록 21개, 요구사항 정의서(12/6판), 계획 문서, 제출 요건을 처음부터 다시 읽고 확인했어요. 서비스 기능은 기획 범위를 넘어섰지만, 서비스 화면에 <b>개인정보 처리방침·이용약관 공개 페이지가 없고</b>, 운영 DB의 <b>서버 밖 백업</b>과 <b>로그인 시도 제한</b>이 빠져 있어요. 제출물은 7종 중 PPT·시연영상·제출링크 PDF가 아직 시작 전이에요.</p>
+  <p class="note">2026-12-23 기준 · 근거: docs/개발일정_2026-11-24.md ~ 2026-12-22.md, 요구사항 정의서 261206판, 저장소 코드·설정 · 마감 2026-12-29(화) 15:00</p>
+</header>
+<section class="wrap top" style="border-top:0;padding-top:0">
+  <div class="slab">
+    <div><div class="big">D-6</div><div>마감까지 남은 날. 마지막 배포는 12/24(내일), 7종 1차 업로드는 12/25</div></div>
+    <div class="k">
+      <div><b>335개</b><span>자동 시험 통과(12/22), 오늘 4개 추가</span></div>
+      <div><b>698/699</b><span>가상 이용자 50명 시험 단계 정상</span></div>
+      <div><b>4 / 7</b><span>제출물 초안 있음(정의서·ERD·API·와이어프레임)</span></div>
+      <div><b>4건</b><span>오늘 꼭 보완할 빠진 항목</span></div>
+    </div>
+  </div>
+  <div class="tl"><h2>지금까지와 앞으로</h2><div id="tl"></div>
+    <div class="axis"><span></span><div><span>11/23</span><span>12/1</span><span>12/8</span><span>12/15</span><span>12/22</span><span>12/29</span></div></div>
+    <p class="note">검정: 끝난 단계 · 빨강: 오늘 · 노랑: 남은 단계</p></div>
+</section>
+
+<style>
+.areas{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px;margin-top:14px}
+.area{background:var(--card);padding:16px}
+.area h3{font-size:17px;margin-bottom:6px}
+.area ul{margin:0;padding-left:18px;font-size:14.5px}
+.area li{margin:3px 0}
+.area .st{font-size:13px;font-weight:700;margin-bottom:4px}
+</style>
+<section class="wrap"><h2>영역별 완료 현황</h2><p class="note">기록에 남은 결과만 적었어요.</p><div class="areas" id="areas"></div></section>
+
+<section class="wrap"><h2>보완이 필요한 것, 빠진 것</h2>
+<p class="note">높음: 제출·발표 전에 꼭 · 중간: 마지막 배포(12/24) 또는 예비 기간 · 낮음: 결과보고서의 향후 과제로 적으면 되는 것</p>
+<div class="scroll"><table class="stack" id="gaps"><thead><tr><th>우선</th><th>항목</th><th>왜 필요한가(근거)</th><th>언제</th></tr></thead><tbody></tbody></table></div></section>
+
+<style>.dec{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px;margin-top:12px}.dec div{border:1px solid var(--line);padding:14px}.dec b{display:block;margin-bottom:4px}</style>
+<section class="wrap"><h2>직접 정하거나 확인해 주실 것</h2><div class="dec" id="dec"></div></section>
+
+<style>
+.day{display:grid;grid-template-columns:6.5em minmax(0,1fr) 5.5em;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);align-items:start}
+.day b{font-family:Manrope}
+.who{font-size:13px;color:var(--mute)}
+</style>
+<section class="wrap"><h2>오늘(12/23 수) 일정</h2><p class="note">위에서부터 차례로. 시간은 여유를 둔 어림이에요.</p><div id="today"></div></section>
+
+<section class="wrap"><h2>남은 일정(12/24 ~ 12/29)</h2><p class="note">12/24에 코드를 멈추고, 12/25에 7종을 한 번 올려 두고, 12/26~28은 검증·연습·예비로 둬요.</p>
+<div class="scroll"><table class="stack" id="rest"><thead><tr><th>날짜</th><th>개발·배포</th><th>문서·발표</th><th>검증</th></tr></thead><tbody></tbody></table></div></section>
+
+<section class="wrap"><h2>제출물 7종</h2><div class="scroll"><table class="stack" id="subs"><thead><tr><th>제출물</th><th>지금</th><th>남은 일</th><th>완료 목표</th></tr></thead><tbody></tbody></table></div>
+<p class="note">파일 이름: 종류_7기_1인 프로젝트_신혜원 (예: 결과보고서_7기_1인 프로젝트_신혜원)</p></section>
+
+<script>
+{
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=s=>document.querySelector(s);
+const D0=Date.UTC(2026,10,23),D1=Date.UTC(2026,11,29),pos=d=>{const [m,dd]=d.split('/').map(Number);return (Date.UTC(2026,m-1,dd)-D0)/(D1-D0)*100};
+const PH=[
+['기획·자료','11/23','11/27','기획서·요구사항, 약 DB'],
+['데이터','11/27','12/03','DUR·허가·EDI 적재'],
+['시연판','12/02','12/06','안내서·시간표·상담'],
+['회원·동의','12/07','12/09','로그인·동의·탈퇴'],
+['배포 ①','12/09','12/11','네이버 클라우드·HTTPS'],
+['AI 선택 동의','12/14','12/17','규칙 읽기·동결'],
+['검사·보강','12/17','12/18','쉬운 설명 검사'],
+['예외 기능','12/20','12/22','전화번호·가족·고령자'],
+['오늘','12/23','12/24','수정·문서','now'],
+['마무리','12/24','12/26','배포 ③·영상·PPT','next'],
+['검증·연습','12/26','12/29','800건·발표','next']];
+$('#tl').innerHTML=PH.map(([n,a,b,t,c])=>`<div class="ph"><span>${esc(n)}</span><div class="lane"><div class="seg ${c||''}" style="left:${pos(a)}%;width:${Math.max(pos(b)-pos(a),3)}%" title="${esc(t)}">${esc(t)}</div></div></div>`).join('');
+
+const AR=[
+['서류 읽기·약 연결','완료, 정확도 개선 중',['OCR(서버 안), 개인정보 가린 뒤 AI 또는 규칙으로 정리','AI 미동의 시 규칙 읽기(12/16), 약 DB 46,305품목 대조','가상 이용자 시험: 약 연결 88/98, 질병코드 62/66 → 오늘 수정 2건']],
+['안내서·시간표·상담','완료',['식약처 허가·DUR 원문 기반 안내서, 병용 금기 약 이름 표시','성별·나이 맞춤 표시(임부 금기 회색, 고령자 자주색), 수유부 주의 538품목','시간표 칸 배치·알림 파일, 상담 버튼·직접 질문·경계 질문 거절']],
+['쉬운 약 설명','부분',['AI 동의 시 생성 + 숫자·근거 검사, CLOVA 2차 검사(12/18)','AI 미동의자용 미리 만든 설명은 비어 있음','평가용 별도 표본 800건 검증은 12/26~27']],
+['회원·가족·돌봄','완료',['이메일·휴대전화번호 가입, 내 정보 고치기','자녀·피후견인·휴대폰 없는 가족·함께 보기, 열람 기록·신고','함께 보기 번호 오류 수정(배포 전)']],
+['개인정보·동의','부분',['필수·선택(AI 국외 이전) 동의 분리, 철회·탈퇴·서류 삭제','처리방침·처리근거표 초안(12/8, 12/21 개정)','서비스 화면에 공개 처리방침·약관 페이지 없음, 책임자 이메일·시행일 미정']],
+['운영·배포','부분',['네이버 클라우드, HTTPS(만료 2027-03-10, 자동 갱신), ACG','배포 ②(12/22): 패치 3건·키 교체','서버 밖 백업 없음, 로그인 시도 제한 없음, 앱 전용 DB 계정 미분리']],
+['신고·고객센터','완료',['의약품 정보 오류 신고(약 화면 아래), 서비스 불편 신고(메뉴)','부작용은 의약품안전나라 안내, 하루 5건 제한']],
+['검증','부분',['자동 시험 335개 + 오늘 4개','가상 이용자 50명 시험(12/22), 오늘 재시험','조정용 서류 200명 결과(12/16)만 있음, 800건은 예정']],
+['문서·제출물','진행 중',['ERD·API 명세 12/22 중간본, 개발일정 기록 21일치','README가 12/9 기준(전화번호·가족·신고·고령자 지침 없음)','PPT·시연영상·제출링크 PDF 시작 전']]];
+const stc=s=>s.startsWith('완료')?'var(--ok)':s==='부분'?'var(--mid)':'var(--hi)';
+$('#areas').innerHTML=AR.map(([t,s,l])=>`<div class="area"><div class="st" style="color:${stc(s)}">${esc(s)}</div><h3>${esc(t)}</h3><ul>${l.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`).join('');
+
+const GA=[
+['h','개인정보 처리방침·이용약관 공개 페이지','건강정보를 처리하는 서비스는 처리방침을 누구나 볼 수 있게 공개해야 해요(개인정보 보호법 제30조). 지금은 초안 문서(docs)와 동의 화면 요약만 있고, 앱에 /privacy·/terms 같은 페이지와 링크가 없어요. 책임자 이메일·시행일도 미정이에요.','오늘 작성 → 12/24 배포'],
+['h','운영 DB 서버 밖 백업','12/8부터 남은 일로 기록됐지만 아직이에요. 12/22 백업 파일도 서버 안에만 있어요. 서버가 망가지면 시연 데이터와 계정이 모두 사라져요.','12/24 배포 직후 1회(맥으로 내려받기)'],
+['h','로그인 시도 제한','로그인 API에 시도 횟수 제한이 없어 비밀번호 대입 공격을 막지 못해요(nginx·앱 모두 설정 없음). 함께 보기 번호는 어제 고쳤어요.','오늘(nginx 설정 몇 줄) → 12/24 배포'],
+['h','README 최신화','12/9 기준이라 전화번호 가입, 가족·돌봄, 신고, 고령자 지침, AI 선택 동의, 시험 결과가 없어요. 심사자가 저장소에서 가장 먼저 봐요.','오늘'],
+['h','PPT·시연영상·제출링크 PDF','제출 7종 중 3종이 시작 전이에요.','12/24~25'],
+['m','가상 이용자 시험 수정 반영 확인','오늘 고친 약 이름 끝 "1정", I10, 임신 질문 답을 같은 50명으로 다시 확인해 수치를 비교해야 해요.','오늘(실행 중)'],
+['m','발견·시정·보완 기록 갱신','결과보고서 \'피드백 반영\' 자리에 쓰기로 한 기록(31건, 12/18)이 12/19~22 내용(전화번호, 가족·돌봄, 신고, 함께 보기 오류 등)을 아직 담지 않았어요.','12/25'],
+['m','이용약관에 가족·돌봄 조항 넣기','조항 초안(12/21)은 있지만 화면은 요약 안내만 있어요. 약관 페이지를 만들 때 함께 넣으면 돼요.','오늘(약관 페이지와 함께)'],
+['m','사용법 영상 연결','12/24 최종 화면으로 연결하기로 했어요. 영상 파일 위치를 아직 못 찾았어요.','12/24'],
+['m','질환 맞춤 생활 수칙','질병청 자료 659건이 개발 DB에 있어요. 버튼은 숨겨 둔 상태예요. 하면 발표에 좋은 기능이지만 서버 적재가 필요해요.','시간이 남으면 오늘 저녁, 아니면 향후 과제'],
+['m','평가용 별도 표본 800건 검증','12/18에 정한 오류 기준(위험 오류 0건, 1% 미만)은 이 검증으로만 \'달성\'이라 쓸 수 있어요.','12/26~27'],
+['l','처리방침의 2년 미이용 안내 수단','휴대전화번호 가입자는 이메일이 없어 \'이메일 또는 문자\'로 바꿀지 12/21부터 결정 대기예요.','오늘 처리방침과 함께'],
+['l','항응고제+소염진통제 같은 \'금기는 아닌 주의\' 조합','식약처 병용금기 목록 밖의 조합은 표시하지 않아요. 허가 문서 상호작용 항목 활용을 검토해야 해요.','향후 과제'],
+['l','앱 전용 DB 계정, 인증서 갱신 뒤 nginx 재시작','지금은 관리자 계정으로 접속해요. 인증서는 자동 갱신되지만 nginx가 새 인증서를 읽으려면 재시작이 필요해요(만료 2027-03-10).','향후 과제(보고서에 기재)'],
+['l','법정대리인·본인확인 실제 인증, 서류 진위 확인','지금은 시연용이에요. 결과보고서 한계·향후 과제에 적기로 했어요.','보고서에 기재'],
+['l','공공데이터포털 개발 계정 활용 기간, 약제급여목록 월 갱신','제출 뒤 운영을 이어 가려면 필요해요.','보고서에 기재']];
+const lab={h:'높음',m:'중간',l:'낮음'};
+$('#gaps tbody').innerHTML=GA.map(([p,t,w,d])=>`<tr><td><span class="b ${p}">${lab[p]}</span></td><td><b>${esc(t)}</b></td><td>${esc(w)}</td><td>${esc(d)}</td></tr>`).join('');
+
+const DE=[
+['처리방침 책임자 이메일과 시행일','공개 페이지에 넣을 개인정보 보호책임자 연락 이메일과 시행일(예: 2026-12-24)을 정해 주세요.'],
+['2년 미이용 안내 수단','"이메일 또는 문자"로 바꿀지 정해 주세요(휴대전화번호 가입자 대상).'],
+['생활 수칙을 오늘 할지','오늘 저녁에 시간이 남으면 할지, 향후 과제로 둘지.'],
+['사용법 영상(65초) 파일 위치','어디에 있는지 알려 주세요. 없으면 시연영상에서 잘라 쓸 수 있어요.'],
+['네이버 클라우드 인정 여부(12/14 문의)','운영진·멘토 답을 받았는지. 받았으면 결과보고서 배포 부분에 반영해요.'],
+['\'쓰임\' O/X 62건 확인(12/18 주말 목록)','했는지 알려 주세요. 안 했으면 800건 검증 때 함께 해요.'],
+['표지의 넥스트러너스 표기 위치','부트캠프 안내 양식대로인지 확인해 주세요.']];
+$('#dec').innerHTML=DE.map(([t,d])=>`<div><b>${esc(t)}</b><span class="note">${esc(d)}</span></div>`).join('');
+
+const TD=[
+['오전','가상 이용자 50명 재시험 실행 → 어제와 비교, 수정 코드 PR','함께','1시간'],
+['오전','개인정보 처리방침·이용약관 공개 페이지(/privacy, /terms), 가입·동의 화면에 링크, 가족·돌봄 조항 포함','Claude 작성 · 내용 확인','1.5시간'],
+['오전','로그인 시도 제한(nginx: 같은 IP 1분 10회), README 최신화','Claude','40분'],
+['오후','요구사항 정의서 최종본(Word): 변경 12항목, 상태 칸, 9장 이력, QAT-001에 시나리오 시험','Claude 작성 · 확인','2시간'],
+['오후','와이어프레임 최종본(가입 4단계, 서류 5단계, 가족·돌봄, 신고 배치)','Claude','1시간'],
+['저녁','PPT 초안(필수 목차 6개, 수치 자리 표시) 시작','Claude','1.5시간'],
+['저녁','(여유가 있으면) 생활 수칙 기능','Claude','2~3시간'],
+['마무리','12/23 개발일정 기록 → GitHub·드라이브','함께','20분']];
+$('#today').innerHTML=TD.map(([t,w,who,h])=>`<div class="day"><b>${esc(t)}</b><span>${esc(w)}<br><span class="who">${esc(who)}</span></span><span class="who">${esc(h)}</span></div>`).join('');
+
+const RE=[
+['12/24(목)','배포 ③ 마지막(함께 보기 수정, 오늘 수정, 처리방침·약관, 로그인 제한), 서버 밖 백업 1회, 사용법 영상 연결 → 이후 코드 동결','ERD·API 최종본, 시연영상 녹화','배포본 휴대폰 확인, 가족·돌봄·신고 서버 확인'],
+['12/25(금)','—','PPT 완성(수치·캡처), 시연영상 편집, 발견·시정·보완 기록 최종, 제출링크 PDF, 7종 1차 업로드','7종 파일 이름·내용 점검'],
+['12/26(토)','—','발표 연습 1회(시간 재기)','800건: 쉬운 설명 생성(맥에서 밤새)'],
+['12/27(일)','—','PPT에 검증 수치 반영','800건: 규칙·CLOVA 검사, 사람 확인, (가능하면) 서류 800명 채점'],
+['12/28(월)','예비(급한 오류만)','발표 연습 2회, 질문 예상 답 정리, 필요하면 재업로드','최종 점검'],
+['12/29(화)','—','오전 파일 이름 최종 확인 · 15:00 마감 · 발표 30분','—']];
+$('#rest tbody').innerHTML=RE.map(r=>`<tr>${r.map((c,i)=>`<td>${i?esc(c):`<b>${esc(c)}</b>`}</td>`).join('')}</tr>`).join('');
+
+const SU=[
+['1. 발표 PPT(결과보고서)','시작 전(목차 확정 12/21)','표지·개요·역할·수행 절차·수행 결과·자체평가, 가상 이용자 시험 수치, 캡처','초안 12/23, 완성 12/25'],
+['2. 시연영상','초안 있음','마지막 배포본으로 녹화, 보호자 사례 포함','12/24 녹화, 12/25 편집'],
+['3. 제출링크 PDF','시작 전','GitHub 주소, 배포 주소, 시연 계정 안내','12/25'],
+['4. 요구사항 정의서','12/6판','12개 항목 변경, 상태 갱신, 이력','12/23'],
+['5. ERD','12/22 중간본','12/24 최종 대조','12/24'],
+['6. API 명세서','12/22 중간본','12/24 최종 대조','12/24'],
+['7. 와이어프레임','초안(5화면)','가입·서류 단계, 가족·돌봄, 신고','12/23']];
+$('#subs tbody').innerHTML=SU.map(r=>`<tr>${r.map((c,i)=>`<td>${i?esc(c):`<b>${esc(c)}</b>`}</td>`).join('')}</tr>`).join('');
+}
+</script>
+</body>
+</html>

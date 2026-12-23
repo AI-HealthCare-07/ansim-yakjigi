@@ -1,0 +1,340 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>안심약국 오늘 보고</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: 한 줄 흐름(처방 → 약 식별 → 성분 연결 → 규칙 → 안내)에 데이터를 매달고, 아래에 상태표·수치·순서를 둔다. */
+:root{
+  --bg:#f6f7f5; --panel:#ffffff; --fg:#1d2420; --muted:#5d6a62; --line:#dde2dd;
+  --accent:#1f6f5c; --accent-soft:#e1f0ea;
+  --ok:#1f7a4d; --ok-bg:#e0f2e8;
+  --part:#8a5a00; --part-bg:#fbefd0;
+  --miss:#a3302a; --miss-bg:#f9e0dd;
+  --skip:#59606b; --skip-bg:#e9ebee;
+  --font-d:"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  --font-b:"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#121715; --panel:#1b221f; --fg:#e6ece8; --muted:#9aa8a0; --line:#2d3833;
+  --accent:#5cc4a6; --accent-soft:#1c3a31;
+  --ok:#6fd49c; --ok-bg:#1b3a2a; --part:#f0c365; --part-bg:#3d3216;
+  --miss:#f29a93; --miss-bg:#4a2220; --skip:#aab2bd; --skip-bg:#2a2f36; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#121715; --panel:#1b221f; --fg:#e6ece8; --muted:#9aa8a0; --line:#2d3833;
+  --accent:#5cc4a6; --accent-soft:#1c3a31;
+  --ok:#6fd49c; --ok-bg:#1b3a2a; --part:#f0c365; --part-bg:#3d3216;
+  --miss:#f29a93; --miss-bg:#4a2220; --skip:#aab2bd; --skip-bg:#2a2f36; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--font-b);line-height:1.6;
+  padding-block:28px 56px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1040px;margin:0 auto;display:flex;flex-direction:column;gap:36px}
+h1{font-family:var(--font-d);font-size:1.7rem;line-height:1.25;margin:0 0 6px;text-wrap:balance}
+h2{font-family:var(--font-d);font-size:1.15rem;margin:0 0 4px;text-wrap:balance}
+p{margin:0}
+.sub{color:var(--muted);max-width:68ch}
+.sec{display:flex;flex-direction:column;gap:14px}
+.note{color:var(--muted);font-size:.86rem;max-width:72ch}
+.legend{display:flex;flex-wrap:wrap;gap:8px;font-size:.8rem}
+.tag{display:inline-block;padding:1px 9px;border-radius:999px;font-size:.76rem;font-weight:600;white-space:nowrap}
+.t-ok{background:var(--ok-bg);color:var(--ok)}
+.t-part{background:var(--part-bg);color:var(--part)}
+.t-miss{background:var(--miss-bg);color:var(--miss)}
+.t-skip{background:var(--skip-bg);color:var(--skip)}
+/* flow */
+.flow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.stage{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.stage h3{margin:0;font-size:.95rem}
+.stage .what{font-size:.8rem;color:var(--muted)}
+.chip{display:flex;flex-direction:column;gap:2px;padding:7px 9px;border-radius:6px;font-size:.8rem;min-width:0;overflow-wrap:anywhere}
+.chip b{font-weight:600}
+.arrow{color:var(--muted);text-align:center;font-size:.8rem}
+@media(max-width:860px){.flow{grid-template-columns:1fr}}
+/* table */
+.tw{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+table{border-collapse:collapse;width:100%;min-width:760px;font-size:.86rem}
+th,td{padding:9px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+th{font-size:.76rem;letter-spacing:.03em;color:var(--muted);font-weight:600;background:var(--bg)}
+tr:last-child td{border-bottom:0}
+td.n{font-variant-numeric:tabular-nums}
+/* bars */
+.bars{display:flex;flex-direction:column;gap:9px}
+.bar{display:grid;grid-template-columns:minmax(120px,210px) 1fr 64px;gap:10px;align-items:center;font-size:.84rem}
+.track{height:14px;background:var(--line);border-radius:3px;overflow:hidden}
+.fill{height:100%;background:var(--accent)}
+.fill.low{background:var(--part)}
+.val{font-variant-numeric:tabular-nums;text-align:right;font-weight:600}
+@media(max-width:560px){.bar{grid-template-columns:1fr 1fr 56px}.bar .lab{grid-column:1/-1}.bar{grid-template-columns:1fr 56px}}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.card h3{margin:0;font-size:.98rem}
+ol,ul{margin:0;padding-left:1.15rem;display:flex;flex-direction:column;gap:5px;font-size:.88rem}
+.rule{border-left:3px solid var(--accent);padding:8px 12px;background:var(--accent-soft);border-radius:0 6px 6px 0;font-size:.9rem}
+.compare{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+code{font-size:.82rem;background:var(--bg);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+
+.gantt{display:flex;flex-direction:column;gap:6px;font-size:.82rem;min-width:620px}
+.gh,.gr{display:grid;grid-template-columns:200px repeat(6,1fr);gap:4px;align-items:center}
+.gh span{color:var(--muted);font-size:.74rem;text-align:center}
+.gl{color:var(--fg)}
+.gb{height:14px;background:var(--accent);border-radius:3px}
+.gb.ms{background:var(--part)}
+.gr{padding:3px 0;border-bottom:1px solid var(--line)}
+.card:has(.gantt){overflow-x:auto}
+
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.kpi .card b{font-size:1.5rem;font-family:var(--font-d);font-variant-numeric:tabular-nums}
+.pg{display:grid;grid-template-columns:minmax(150px,240px) 1fr 130px;gap:10px;align-items:center;font-size:.84rem}
+.stack{display:flex;height:16px;border-radius:3px;overflow:hidden;background:var(--line)}
+.stack i{display:block;height:100%}
+.s-ok{background:var(--ok)}.s-part{background:var(--part)}.s-miss{background:var(--miss)}.s-skip{background:var(--skip)}
+.lg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.78rem;color:var(--muted);margin-top:4px}
+.lg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+@media(max-width:620px){.pg{grid-template-columns:1fr}}
+</style>
+<div class="wrap">
+<header class="sec">
+  <h1>안심약국 데이터 확보 보고 (11/30 17:30 갱신)</h1>
+  <p class="sub">직접 확인한 값만 숫자로 적고, 확인하지 못한 값은 "미확인"으로 표시했어요. 오전 계획과 지금까지 바뀐 점, 남은 일정을 한 곳에 모았어요.</p>
+  <div class="legend"><span class="tag t-ok">완료</span><span class="tag t-part">진행 중·일부</span><span class="tag t-miss">미착수·미확보</span><span class="tag t-skip">선택·제외</span></div>
+</header>
+
+<section class="sec">
+  <h2>0. 오늘(11/30 월) 일정과 결과</h2>
+  <p class="note">11/27(금) 이후 주말에는 진행하지 못했어요. 11/28~11/29 계획분이 오늘로 넘어왔고, 시연(12/4)까지 4일 남았어요. 아래는 오전 일정에 실제 결과를 붙인 거예요.</p>
+  <div class="tw"><table>
+    <thead><tr><th>시각</th><th>할 일</th><th>담당</th><th>결과물·확인</th><th>상태</th></tr></thead>
+    <tbody>
+      <tr><td>10:15</td><td>환경 점검: Docker·DB가 healthy인지, <code>git pull</code>로 팀 변경 확인</td><td>사용자</td><td>healthy 확인, 팀 변경 없음. Docker가 2회 꺼져 다시 시작(10:19, 14:31)</td><td><span class="tag t-ok">완료</span></td></tr>
+      <tr><td>10:30</td><td>허가정보 일일 한도 확인과 남은 1,727건 수신</td><td>사용자</td><td>한도 풀림 확인, 전량 수신(ok 1,726 + 1, 실패·한도 0)</td><td><span class="tag t-ok">완료</span></td></tr>
+      <tr><td>10:45</td><td>DUR 8유형 DB 적재(패치 SQL, 드라이런 기본, 중복 제거)</td><td>같이</td><td>품목 단위 37,296행(7유형), 병용금기 789,716쌍. 완전 중복 79줄 제외. 적재를 2회 실행했으나 중복 없음</td><td><span class="tag t-ok">완료</span></td></tr>
+      <tr><td>13:00</td><td>공식 화면 표본 조회와 <code>map_hira_edi.py</code> 수정</td><td>같이</td><td>열 정의 표본 3건 모두 <code>주성분코드</code> 열과 일치. 30건 표본은 5건만 조회(4건 검색 안 됨, 1건 제품코드 다름 → 보류). <code>map_hira_edi.py</code>는 수정 대신 폐기</td><td><span class="tag t-part">일부</span></td></tr>
+      <tr><td>13:20</td><td>2018년 복약안내서·약봉투 샘플 시험</td><td>같이</td><td>테스트 전용으로 취급(개인·가족 문서는 튜닝 금지 원칙 추가). OCR 3장 품질 통과, 약 매칭은 후보 1건 점수 0.300으로 자동 확인 기준 미달. 기준값·코드는 바꾸지 않음</td><td><span class="tag t-ok">완료</span></td></tr>
+      <tr><td>13:40</td><td>2019년 허가 쏠림 진단과 96개 EDI 검토</td><td>같이</td><td>코드 없음 비율이 2017~2021년 구간에서 높음(2019년만 튀지 않음), 원인 미확인. 96개 EDI는 미착수</td><td><span class="tag t-part">일부</span></td></tr>
+      <tr><td>14:10</td><td>허가 상세 적재와 재집계, 교정 확정 여부 결정</td><td>같이</td><td>재측정 S4 5,433 → 4,598. <b>교정 2,841건 확정</b>(근거 6건). 전문/일반 채우기 승인, 이전 판 성분 표기 문구는 미결</td><td><span class="tag t-ok">완료</span></td></tr>
+      <tr><td>15:00</td><td>서비스 연결: 성분 상태·DUR 항목 조회</td><td>같이</td><td>읽기 전용 함수 3개를 DB에 적용·점검. DUR 행의 성분과 표준코드를 아직 못 봐서 수정 필요 → 12/1. 패치는 수정 전까지 커밋하지 않음</td><td><span class="tag t-part">진행 중</span></td></tr>
+      <tr><td>17:00</td><td>e약은요·회수·폐기·상호작용 제공 방식 확인, 분류번호 06150 18건</td><td>사용자(캡처), 제가(판단)</td><td>착수하지 못함</td><td><span class="tag t-miss">미착수</span></td></tr>
+      <tr><td>17:30</td><td>약사 확인 질문 목록 초안</td><td>제가</td><td>항목 추가만 함(오래된 병원 문서의 제품명 확인, 응급실 원내조제와 의약분업). 목록 1장으로는 아직 정리 안 함</td><td><span class="tag t-part">일부</span></td></tr>
+      <tr><td>18:00</td><td>마무리: 일지, 커밋·푸시, 보고서 갱신, 드라이브 업로드</td><td>같이</td><td>일지·푸시(2a62e07)·이 페이지 갱신 완료. 드라이브 업로드는 사용자 직접</td><td><span class="tag t-part">진행 중</span></td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="cols">
+    <div class="card"><h3>정할 것 (사용자)</h3>
+      <ul>
+        <li><b>결정됨</b> 주성분코드 교정 2,841건 확정(근거: 고시 별표2, 심평원 가중평균 산출기준, 공지 2023-04-03, 데이터 패턴, DUR 연결 14,587 → 15,763·잃음 0, 공식 화면 표본 3건). 열 이름을 직접 정의한 문장은 없어요</li>
+        <li>전문/일반 구분 채우기 승인(허가 상세 <code>ETC_OTC_CODE</code>)</li>
+        <li>급여목록 이전 판에서 가져온 성분을 "급여목록 {판} 기준"으로 표시할지(약사 확인 전 잠정)</li>
+        <li>(테스트 전용 원칙) 본인·가족 실제 문서는 튜닝에 쓰지 않고 관찰만. 이 원칙을 정책 문서에 추가함</li>
+        <li>OCR·구조화를 Redis Stream 워커로 분리할지(부트캠프 가이드는 권장, 현재는 API 안에서 처리). 시연 전에는 유지, 동결 전 결정 제안. 가이드의 평가 반영 여부는 확인 필요</li>
+      </ul></div>
+    <div class="card"><h3>12/1 ~ 12/4 개요</h3>
+      <ul>
+        <li>12/1: 처방일(<code>prescribed_date</code>)·조제일 분리 필드와 OCR 추출(2018 샘플로 검증), 약사 질문 전달, 연혁 법령 조문 수집</li>
+        <li>12/2: 시연 시나리오 점검, 한도 상향 가능 여부, 화면 문구 정리</li>
+        <li>12/3: 리허설, 남는 결측 확정</li>
+        <li>공식 프로젝트 기간은 11/16~12/30(가이드 페이지). 12/4·12/11·12/21은 팀 일정</li>
+        <li>12/4: 초기 모델 시연</li>
+      </ul></div>
+  </div>
+</section>
+
+<section class="sec">
+  <h2>1. 수집 현황</h2>
+  <div class="kpi">
+    <div class="card"><span class="note">정상 약</span><b>35,187</b><span class="note">성분 근거 있음 30,589(86.9%) · 없음 4,598(13.1%), 11/30 14:14 측정</span></div>
+    <div class="card"><span class="note">허가 상세 받음</span><b>11,714</b><span class="note">대상 11,714건 전량 수신·적재(11/30). 본문 3종 모두 있음</span></div>
+    <div class="card"><span class="note">분류번호 있는 정상 약</span><b>21,559</b><span class="note">없음 13,628건(38.7%). 이 공백은 이름·성분으로 채우지 않아요</span></div>
+    <div class="card"><span class="note">DUR 병용금기(11/30 적재)</span><b>789,716</b><span class="note">병용금기 789,716쌍 적재 완료. 다른 7개 유형 37,296행도 적재(11/30)</span></div>
+  </div>
+
+  <div class="card">
+    <h3>수집·적재 진행률</h3>
+    <div class="bars">
+      <div class="pg"><span class="lab">허가 상세 수신 (11,714건)</span><div><div class="stack"><i class="s-ok" style="width:100%"></i></div></div><span class="val">11,714 / 11,714</span></div>
+      <div class="pg"><span class="lab">허가 상세 DB 적재</span><div><div class="stack"><i class="s-ok" style="width:100%"></i></div></div><span class="val">11,714건 적재 완료</span></div>
+      <div class="pg"><span class="lab">허가 상세 이력</span><div><div class="stack"><i class="s-ok" style="width:85.3%"></i><i class="s-part" style="width:14.7%"></i></div></div><span class="val">9,987행 확인 / 1,727행 미확인</span></div>
+      <div class="pg"><span class="lab">DUR 병용금기 (행)</span><div><div class="stack"><i class="s-ok" style="width:100%"></i></div></div><span class="val">789,716쌍 적재 완료</span></div>
+      <div class="pg"><span class="lab">DUR 연령·임부·노인 외 7개 유형</span><div><div class="stack"><i class="s-ok" style="width:100%"></i></div></div><span class="val">37,296행 적재 완료</span></div>
+      <div class="pg"><span class="lab">분류번호 별표 전사·대조</span><div><div class="stack"><i class="s-ok" style="width:100%"></i></div></div><span class="val">211행 완료</span></div>
+    </div>
+    <div class="lg"><span><i class="s-ok"></i>받음/완료</span><span><i class="s-part"></i>진행 중</span><span><i class="s-miss"></i>미확인</span></div>
+    <p class="note">허가 상세 이력은 적재 때 자동으로 기록되도록 만들어 두었어요. 11/27에 백필한 9,987행은 확인했고, 이번 1,727건의 이력 행 수는 별도 쿼리로 확인하지 못했어요(미확인).</p>
+  </div>
+
+  <div class="cols">
+    <div class="card">
+      <h3>분류번호 대조 (DB 46,305행, 예규 제223호 별표 기준)</h3>
+      <div class="stack"><i class="s-ok" style="width:51.9%"></i><i class="s-part" style="width:3.1%"></i><i class="s-skip" style="width:.2%"></i><i class="s-miss" style="width:44.8%"></i></div>
+      <div class="lg"><span><i class="s-ok"></i>번호·이름 일치 24,038</span><span><i class="s-part"></i>표기만 다름 1,455</span><span><i class="s-skip"></i>[번호]이름 형식 94</span><span><i class="s-miss"></i>분류번호 없음 20,718</span></div>
+      <p class="note">DB의 5자리(0+3자리+0)가 별표 3자리와 정확히 대응해요. 표기 차이는 예규 원문 오탈자("자격료법제" 등)이고, <b>06150(18건)만 내용이 달라</b> 분류를 보류해요. 정상 약만 보면 분류번호 없음은 13,628건이에요.</p>
+    </div>
+    <div class="card">
+      <h3>성분 근거 (정상 약 35,187, 11/30 14:14 측정, 교정 확정 후)</h3>
+      <div class="stack"><i class="s-ok" style="width:58.8%"></i><i class="s-part" style="width:17.1%"></i><i class="s-part" style="width:11.1%;opacity:.65"></i><i class="s-miss" style="width:13.1%"></i></div>
+      <div class="lg"><span><i class="s-ok"></i>S1 주성분코드 20,676</span><span><i class="s-part"></i>S2 표준코드 6,003</span><span><i class="s-part" style="opacity:.65"></i>S3 허가 M코드 3,910</span><span><i class="s-miss"></i>S4 근거 없음 4,598</span></div>
+      <p class="note">성분 근거 있음 30,589건(86.9%), 없음 4,598건(13.1%, "확인할 수 없어요"). 허가 상세 1,727건을 받으면서 근거 없음이 5,433 → 4,598건(−835)으로 줄었어요. S1은 그대로(허가정보는 심평원 코드를 주지 않아요). DUR 지표(DUR 행에 품목이 직접 있음 19,842, M코드→D코드 1:1 943 → 1,309, 두 길 모두 없음 14,402 → 14,036)와 규칙 코드 1:1 연결(코드 없는 약, 280 → 364)도 함께 바뀌었어요. 교정 효과(9자리 주성분코드 ↔ 규칙 성분코드 정확 일치): 14,587 → 15,763건, 새로 연결 1,176, 잃음 0. <b>교정 2,841건은 11/30에 확정</b>했어요(열 이름을 직접 정의한 문장은 없고, 고시·산출기준·공지·데이터·공식 화면으로 해석). 이전 판 급여목록에서 채운 570행은 여전히 "급여목록 {판} 기준" 잠정 표시예요.</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>주성분코드 없는 약, 왜 없나 (11/30 기준)</h3>
+    <p class="note">모수: 정상 약 중 EDI 코드가 있는 22,358건. 이 중 주성분코드 없음 2,141건(적용 전) → 1,682건(적용 후).</p>
+    <div class="bars">
+      <div class="pg"><span class="lab">없음 2,141건</span><div><div class="stack"><i class="s-ok" style="width:21.4%"></i><i class="s-miss" style="width:78.6%"></i></div></div><span class="val">이전 판에서 459 / 남음 1,682</span></div>
+      <div class="pg"><span class="lab">남은 1,682건</span><div><div class="stack"><i class="s-part" style="width:35%"></i><i class="s-miss" style="width:65%"></i></div></div><span class="val">(수출용) 589 / 없음 1,093</span></div>
+    </div>
+    <div class="lg"><span><i class="s-ok"></i>원인 확인(8~10월 판에 있다가 11월 판에서 빠짐)</span><span><i class="s-part"></i>이름에 "(수출용)" 표기 589건. "수출" 글자로 넓히면 622건(공식 근거 미확인)</span><span><i class="s-miss"></i>원인 미확인</span></div>
+    <div class="tw"><table>
+      <thead><tr><th>확인한 것</th><th>결과</th><th>판단</th></tr></thead>
+      <tbody>
+        <tr><td>급여목록 월별 판(8·9·10·11월) 대조</td><td>459건은 8~10월 판에 있고 11월 판에 없음. 10→11월에만 660개 코드가 한꺼번에 빠짐(다른 달은 9~83개)</td><td><span class="tag t-ok">사실</span> 사유(삭제·제외·변경)는 파일에 없음</td></tr>
+        <tr><td>정지 표시(집행·급여정지)</td><td>정지 약은 목록에 남아 있음</td><td><span class="tag t-ok">부재 사유 아님</span></td></tr>
+        <tr><td>앞자리 0 소실, 최근 허가(11/12 이후)</td><td>해당 없음(0건)</td><td><span class="tag t-ok">배제</span></td></tr>
+        <tr><td>엑셀 열 선택</td><td>이전 매핑이 <code>주성분코드_동일제형</code> 열을 가져옴. 두 열이 다른 2,852행 중 2,850행은 끝 3자리(투여경로+제형)만 다르고 고시의 동일 제형군 안에서만 바뀜. DUR 코드와는 <code>주성분코드</code> 열이 더 많이 일치(386쌍 vs 92쌍). 심평원 가중평균 산출기준에 "TB·CH·CS는 TB로 … 산출" 문장이 있음. 공식 화면 표본 3건이 모두 <code>주성분코드</code> 열 값과 일치</td><td><span class="tag t-ok">교정 확정</span> 열 이름을 직접 정의한 문장은 없음. 앞 6자리까지 다른 2행(인베가하피에라주사)도 <code>주성분코드</code> 열이 같은 성분 번호열에 이어짐</td></tr>
+        <tr><td>급여목록에 있으나 우리 약 데이터에 이어지지 않는 EDI</td><td>96개(medicines에 EDI 없음)</td><td><span class="tag t-miss">미연결</span> 이름으로 짝짓지 않음</td></tr>
+        <tr><td>남은 1,682건</td><td>어느 판에도 없음. "수출" 글자가 없는 1,060건은 EDI 6으로 시작 86%, 허가연도 2019년 21%가 눈에 띄지만 이유는 미확인. 2019 진단 결과 코드 없음 비율은 2017~2021년이 높고(9.0·10.5·11.3·6.1·6.2%) 2022년 이후 거의 0. 공식 화면 표본 5건 중 4건은 검색되지 않았고(화면은 삭제·미생산 약이 검색되지 않을 수 있다고 안내) 1건은 제품코드가 달라 확인 보류</td><td><span class="tag t-miss">원인 미확인</span> 표본 4건은 단서일 뿐</td></tr>
+      </tbody>
+    </table></div>
+    <p class="note">교정은 확정했지만 백업 테이블, 이전 값 보관 컬럼, 되돌리기 SQL은 그대로 있어요. <code>map_hira_edi.py</code>는 폐기하고 급여목록은 <code>load_benefit_lists.py</code>만 써요.</p>
+  </div>
+
+  <div class="card">
+    <h3>진행 단계</h3>
+    <div class="flow">
+      <div class="stage"><h3>수집</h3><div class="chip t-ok"><b>허가 상세</b>11,714/11,714</div><div class="chip t-ok"><b>DUR 8유형</b>전량 수신</div></div>
+      <div class="stage"><h3>적재</h3><div class="chip t-ok"><b>허가 상세</b>11,714건 적재 완료</div><div class="chip t-ok"><b>DUR 8유형</b>37,296행 + 병용금기 789,716쌍</div><div class="chip t-ok"><b>이력 저장</b>적용 완료, 첫 시점 백필</div><div class="chip t-ok"><b>KCD</b>44,846코드 적재 완료</div><div class="chip t-ok"><b>급여목록 월별 이력</b>8~11월 4개 판 적재</div><div class="chip t-ok"><b>주성분코드 교정</b>2,841건 확정(백업·되돌리기 유지)</div><div class="chip t-part"><b>이전 판 채움 570행</b>잠정 표시</div></div>
+      <div class="stage"><h3>연결</h3><div class="chip t-part"><b>M코드 → 규칙 코드 교차표</b>M코드 434개, 규칙 코드 1:1 연결 364</div></div>
+      <div class="stage"><h3>서비스 반영</h3><div class="chip t-part"><b>성분 상태 판정, 복약지도서 6항목</b>모듈·테스트 완료. DB 조회 함수 3개 점검 중(수정 필요)</div></div>
+      <div class="stage"><h3>검증</h3><div class="chip t-miss"><b>약사 확인, 연결률</b>측정 대기</div></div>
+    </div>
+  </div>
+</section>
+
+<section class="sec">
+  <h2>2. 11/27 계획 대비 실제 (참고)</h2>
+  <p class="note">오전에 짠 오늘 일정표(16:40~21:00)를 그대로 두고 실제 진행을 옆에 적었어요.</p>
+  <div class="tw"><table>
+    <thead><tr><th>당초 시각</th><th>당초 계획</th><th>실제</th><th>상태</th></tr></thead>
+    <tbody>
+      <tr><td>16:40</td><td>허가 상세 수집 상태 확인</td><td>표본 2,442건 확인 후 전체 수집 실행, 9,987건 수신</td><td><span class="tag t-ok">완료</span></td></tr>
+      <tr><td>16:50</td><td>DUR 병용금기 이어받기</td><td>다른 터미널에서 진행 중(수신 파일 약 352MB). 최신 행 수는 미확인</td><td><span class="tag t-part">진행 중</span></td></tr>
+      <tr><td>17:00</td><td>진단 쿼리(<code>diag_nocode.sql</code>)</td><td>진단 쿼리 결과와 월별 급여목록 대조로 이어 수행(원인 진단 카드 참고)</td><td><span class="tag t-ok">완료</span></td></tr>
+      <tr><td>17:15</td><td>허가 상세 적재 점검(dry-run)</td><td>17:56 점검: 파일 9,987건 모두 본문 3종, DB에 없는 품목 0건</td><td><span class="tag t-ok">완료</span></td></tr>
+      <tr><td>17:30</td><td>KCD 패치 → 적재 → 서버 재시작</td><td>KCD 44,846코드 적재, 서버 재시작·확정 동작 로그 확인</td><td><span class="tag t-ok">완료</span></td></tr>
+      <tr><td>18:00</td><td>허가 상세 SQL 패치 → <code>--apply</code></td><td>패치 17:56, <code>--apply</code> 적재 완료, 이력 패치와 백필 18:12</td><td><span class="tag t-ok">완료</span></td></tr>
+      <tr><td>19:00</td><td>약전·분류번호 별표 받기</td><td>최신 법령 확보, 분류번호 별표를 PDF에서 전사해 DB와 대조(211행)</td><td><span class="tag t-ok">완료</span></td></tr>
+      <tr><td>20:00</td><td>1차 결측 집계(<code>report_ingredient_coverage.py</code>)</td><td>19:20 실행(교정 적용 후): S1 20,676 · S4 5,433. DUR 수집이 끝나면 한 번 더 측정</td><td><span class="tag t-ok">완료</span></td></tr>
+      <tr><td>21:00</td><td>문서·시각화 갱신</td><td>이 페이지, 정보 분류 규격(<code>docs/spec</code>), 검토 문서 갱신</td><td><span class="tag t-part">진행 중</span></td></tr>
+    </tbody>
+  </table></div>
+
+  <h3 style="margin:6px 0 0;font-size:1rem">오늘 추가로 한 일·바뀐 점</h3>
+  <div class="tw"><table>
+    <thead><tr><th>구분</th><th>내용</th><th>영향</th></tr></thead>
+    <tbody>
+      <tr><td>정정</td><td>허가 상세 빈 응답 1,727건: "최근 허가 품목이 API에 없다"는 추정은 틀렸어요. 일일 한도(429) 초과였고, 스크립트가 이를 빈 응답으로 기록하던 결함도 고쳤어요</td><td>내일 한도 확인 후 이어받기</td></tr>
+      <tr><td>법령</td><td>약사법 제21692호(시행 2026.11.27) 정본 확인. 복약지도 주체는 약사(제24조제4항), 피해구제 신청은 의약품안전관리원(제86조의4제1항)</td><td>6항목 모듈·고정 문구 근거</td></tr>
+      <tr><td>구조</td><td>복약지도서 6항목과 데이터 대응을 코드화(<code>guidance_items.py</code>), 허가 상세에 성상·저장방법·유효기간 컬럼 추가</td><td>항목 단위로 "확인할 수 없어요" 표시</td></tr>
+      <tr><td>분류</td><td>분류번호 별표 전사, DB 5자리와 정확 대응 확인</td><td>번호 기준 분류. 06150은 보류</td></tr>
+      <tr><td>기준</td><td>의약품안전나라 분류를 정보 분류·출처 근거 기준으로 채택, 의약분업 전제(처방=의사, 조제·복약지도=약사) 명시</td><td><code>docs/spec/info_taxonomy_261127.md</code></td></tr>
+      <tr><td>설계</td><td>기준일 모델(처방일·조제일 저장, 조제일 기준 법령, 수집일 기준 이력 저장 <b>오늘부터 적용</b>)</td><td>이력 패치 적용 완료(18:12). 과거 재현은 오늘 이후만 가능</td></tr>
+      <tr><td>점검</td><td>구판 안전규칙(제2100호) 구분, 중복 파일 제외</td><td>법령 판본 문서에 기록</td></tr>
+      <tr><td>정정</td><td>주성분코드 열 오적재: 이전 매핑이 <code>주성분코드_동일제형</code> 열을 사용. 2,841건을 <code>주성분코드</code> 열 값으로 잠정 교정(이전 값 보관·백업·되돌리기 SQL)</td><td>확정 아님. 교정만의 DUR 연결 효과는 백업과의 비교로 측정 예정</td></tr>
+      <tr><td>구조</td><td>급여목록 월별 판 이력(8~11월)을 적재, 이전 판에서 주성분코드 570행 채움(정상 품목 459건 해당)</td><td>화면에는 "급여목록 {판} 기준"으로 표시, 급여 여부는 말하지 않음</td></tr>
+      <tr><td>점검</td><td>급여목록 10→11월 660개 코드 한꺼번에 빠짐, 코드 없는 1,682건의 특성(수출 표기 589건)</td><td>원인 진단 카드 참고</td></tr>
+      <tr><td>접음</td><td>심평원 사이트가 내장 브라우저에서 열리지 않음(메인·조회 화면 3개 주소). 임상시험·낱알식별 자료는 범위 밖으로 판단</td><td>표본 조회는 직접 해야 함</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="sec">
+  <h2>3. 남은 일정</h2>
+  <h3 style="margin:0;font-size:1rem">11/27 당시 남은 순서 (참고, 대부분 완료)</h3>
+  <div class="tw"><table>
+    <thead><tr><th>순서</th><th>할 일</th><th>담당</th><th>결과물</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td><code>export_edi_sample.py</code> 출력 공유(수출 표기 없는 1,093건 특성)</td><td>사용자</td><td>표본 CSV 30건</td></tr>
+      <tr><td>2</td><td>심평원 "의약품 통합 정보" 화면이 선생님 브라우저에서 열리는지, EDI 코드로 조회되는지 캡처</td><td>사용자</td><td>조회 방법 확정</td></tr>
+      <tr><td>3</td><td>DUR 병용금기 내려받기 상태 확인(한도에서 멈추면 같은 명령으로 이어받기)</td><td>사용자</td><td>행 수</td></tr>
+      <tr><td>4</td><td>분류번호 D3 재실행, 항암제 쿼리(420·421·429)</td><td>사용자</td><td>구성표</td></tr>
+      <tr><td>5</td><td>결과 반영해 문서·시각화 숫자 갱신</td><td>제가</td><td>확정 숫자판</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3 style="margin:6px 0 0;font-size:1rem">11/28 확인 예정이었던 것 (11/30에 처리: 한도·수신·적재·교정 확정 완료, 96개 EDI·활용신청 확인은 남음)</h3>
+  <div class="tw"><table class="tl">
+    <thead><tr><th>시각(제안)</th><th>확인할 것</th><th>방법</th><th>결과 해석</th></tr></thead>
+    <tbody>
+      <tr><td>00:10 전후 / 오전</td><td>허가정보 API 일일 한도가 풀렸는지, 몇 시에 풀리는지</td><td><code>fetch_permit_detail.py --retry-none --limit 1</code></td><td><code>ok:1</code>이면 풀림, <code>quota:1</code>이면 아직</td></tr>
+      <tr><td>풀린 직후</td><td>남은 1,727건 받기</td><td><code>fetch_permit_detail.py --retry-none</code></td><td>429가 나오면 알아서 멈춤(기록 안 함)</td></tr>
+      <tr><td>받은 뒤</td><td>적재(이력 함수가 자동 호출)와 채움률 확정</td><td><code>load_permit_detail.py</code> 점검 → <code>--apply</code></td><td>11,714건 기준 채움률</td></tr>
+      <tr><td>오전</td><td>표본 30건 공식 조회 결과를 CSV에 기록하고 원인 판단</td><td>심평원 조회 화면에서 EDI 코드로 한 건씩, 화면 캡처 보관</td><td>급여·비급여·삭제·조회 안 됨 중 화면 그대로</td></tr>
+      <tr><td>오전</td><td>교정·채움 확정 여부 결정</td><td>백업 테이블과 같은 DUR 자료로 비교(교정 전·후 연결 수)</td><td>교정만의 효과가 숫자로 나오면 확정 근거</td></tr>
+      <tr><td>오전</td><td><code>map_hira_edi.py</code> 열 선택 수정, 96개 EDI 연결 방법</td><td>파일명 날짜 기준 판 선택, <code>주성분코드</code> 열 지정</td><td>수정 전에는 사용 금지</td></tr>
+      <tr><td>오전</td><td>활용신청 화면에서 일일 한도, 운영계정 전환(한도 상향) 가능 여부</td><td>공공데이터포털 마이페이지</td><td>승인 기준·소요시간은 미확인</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3 style="margin:6px 0 0;font-size:1rem">11/30 ~ 12/4</h3>
+  <div class="tw"><table>
+    <thead><tr><th>날짜</th><th>수집</th><th>적재·연결</th><th>서비스·문서</th></tr></thead>
+    <tbody>
+      <tr><td>11/30</td><td>허가 상세 전량 수신, DUR 8유형 수신 완료</td><td>허가 상세·DUR 적재, 재측정, 교정 확정</td><td>성분 상태·DUR 조회 함수 3개 점검(수정 필요), 일지 푸시</td></tr>
+      <tr><td>12/1</td><td>심평원 공지 2023.8.22 원문 확인</td><td>함수 수정(DUR 행의 D코드, 표준코드 적재), 96개 EDI</td><td>성분 상태를 서비스에 연결, 처방일·조제일 설계 확인, 약사 질문 전달</td></tr>
+      <tr><td>12/2</td><td>보충 수집(필요 시)</td><td>연결률 재측정</td><td>시연 시나리오·화면 문구 점검</td></tr>
+      <tr><td>12/3</td><td>–</td><td>남는 결측 확정</td><td>리허설</td></tr>
+      <tr><td>12/4</td><td>–</td><td>–</td><td>초기 모델 시연</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">12/11 기능 동결, 12/21 정량 검증. 한도 초과가 나면 하루씩 밀리고, 동결 전까지는 여유가 있어요.</p>
+</section>
+
+<section class="sec">
+  <h2>4. 추가 데이터와 확인할 것</h2>
+  <div class="tw"><table>
+    <thead><tr><th>데이터</th><th>쓰임</th><th>상태</th></tr></thead>
+    <tbody>
+      <tr><td>의약품안전나라 e약은요</td><td>2·3·4번 항목을 쉬운 말로</td><td><span class="tag t-miss">제공 방식 미확인</span></td></tr>
+      <tr><td>회수·폐기, 안전성서한, 행정처분</td><td>안전성 알림(G)</td><td><span class="tag t-miss">약 코드 연결 미확인</span></td></tr>
+      <tr><td>의약품 상호작용(의약품·음식·건강기능식품)</td><td>4번 상호작용</td><td><span class="tag t-miss">구조화 데이터 여부 미확인</span></td></tr>
+      <tr><td>변경지시·(구)변경지시</td><td>과거 허가사항 이력(선택)</td><td><span class="tag t-skip">선택, 계속 검토</span></td></tr>
+      <tr><td>처방전 사용기간 조문</td><td>오래된 처방전 판단</td><td><span class="tag t-miss">조문 미확인</span></td></tr>
+      <tr><td>상병 청구·심사 관련 "심사코드"</td><td>상병 연결 보조</td><td><span class="tag t-miss">파일 없음, 어떤 코드인지 확인 필요</span></td></tr>
+      <tr><td>급여목록 이전 시점 판, 삭제·제외 사유</td><td>주성분코드가 빠진 이유 설명</td><td><span class="tag t-part">8~11월만 확보, 사유 미확인</span></td></tr>
+      <tr><td>연혁 법령(시행일별 판)</td><td>조제일 기준 법령 적용</td><td><span class="tag t-miss">수집 전</span></td></tr>
+      <tr><td>임상시험, 약물유전, GMP·특허, 낱알식별 등</td><td>–</td><td><span class="tag t-skip">범위 밖(12/21 이후 후보)</span></td></tr>
+    </tbody>
+  </table></div>
+  <div class="cols">
+    <div class="card"><h3>데이터 쪽</h3>
+      <ul>
+        <li><code>CHANGE_DATE</code>의 의미(허가사항 전체의 변경일인지). 11/27 기준 9,987건 중 1,456건은 값이 없어요</li>
+        <li>분류번호가 없는 정상 약 13,628건을 어디서 채울 수 있는지(허가정보 목록 API 필드 확인)</li>
+        <li>06150 분류 18건: 번호·이름 중 어느 쪽이 맞는지</li>
+        <li>M코드 → 규칙 코드 교차표: 현재 M코드 434개(11/30 재측정)</li>
+        <li>주성분코드 없는 1,682건의 원인(표본 5건 중 4건은 공식 화면에서 검색 안 됨, 1건 제품코드 다름·보류), 급여목록에 있으나 이어지지 않는 EDI 96개</li>
+        <li>이전 판 급여목록에서 채운 570행의 표시 문구, 심평원 공지 2023.8.22(증빙1) 원문, 고시 표가 깨져 못 읽은 앞 6자리 세부 구분</li>
+        <li>항암제 등 중증 약제가 어느 정도 포함되었는지(분류 420~429 쿼리)</li>
+        <li>일일 한도는 11/30 오전에 풀려 있었어요(풀린 시각은 미확인). 허가정보와 DUR 한도가 따로인지</li>
+      </ul></div>
+    <div class="card"><h3>약사·정책 쪽</h3>
+      <ul>
+        <li>앞 4자리(성분 단위) 연결을 규칙에 써도 되는지</li>
+        <li>성분 근거가 없을 때, DUR 0건일 때, 급여 정보가 없을 때의 화면 문구</li>
+        <li>피해구제 안내 문구(약사 확인 전까지 화면에 안 나가요)</li>
+        <li>복합제에서 일부 성분만 연결될 때의 안내</li>
+        <li>이전 판 급여목록에서 가져온 성분을 "급여목록 {판} 기준"으로 표시해도 되는지</li>
+        <li>오래된 처방전의 허용 범위와 기준 기간, 오래된 병원 문서의 제품명이 현재 등재명과 다를 때의 확인 방법, 응급실 원내 조제와 의약분업 전제</li>
+        <li>진단·처방·용량 변경 질문은 처방한 의사에게 확인하도록 안내</li>
+      </ul></div>
+    <div class="card"><h3>이용 조건·절차</h3>
+      <ul>
+        <li>의약품안전나라 각 메뉴의 오픈API·이용조건, 표준코드·KCD 재사용 조건</li>
+        <li>v2_test는 12/21 전까지 열지 않는지 점검(<code>check_test_isolation.py</code>)</li>
+        <li>본인·가족 실제 문서는 테스트 전용(튜닝 금지), 정책 문서에 추가</li>
+        <li>변경분 커밋 시점(요청 전에는 커밋하지 않아요). 11/30 커밋 2a62e07 푸시됨, 함수 패치는 수정 전까지 제외</li>
+      </ul></div>
+  </div>
+</section>
+</div>
+
+</body></html>
