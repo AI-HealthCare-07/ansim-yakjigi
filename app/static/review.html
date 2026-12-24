@@ -173,7 +173,7 @@ details.med>.in>.cau>div:not([class]){margin:12px 0}details.med>.in details.acc>
 table.sch thead th{background:var(--card)}input.tm{border:1px solid #B9BCB2;border-radius:10px;padding:4px 8px;background:#fff;color:#000}
 .gfoot .repArea{font-size:17px}.gfoot .btn{font-size:18px}
 
-.voice{display:flex;align-items:center;gap:10px;margin:4px 0 14px}.voice .btn{margin:0;flex:1}.vs{display:flex;border:1px solid #B9BCB2;border-radius:14px;overflow:hidden;background:var(--card)}
+.rAE{background:var(--card);border-radius:18px;padding:16px 18px;margin:8px 0}.rAE.hide{display:none}.rAE p{margin:8px 0}.vk{flex:1 0 100%;display:flex;align-items:center;gap:10px;font-size:18px}.vk span{white-space:nowrap}.vk select{flex:1;min-width:0;min-height:46px;font:inherit;font-weight:600;color:var(--ink);background:var(--card);border:1px solid #B9BCB2;border-radius:14px;padding:0 12px}.voice{flex-wrap:wrap;display:flex;align-items:center;gap:10px;margin:4px 0 14px}.voice .btn{margin:0;flex:1}.vs{display:flex;border:1px solid #B9BCB2;border-radius:14px;overflow:hidden;background:var(--card)}
 .vs button{border:0;background:none;color:var(--ink);font-family:inherit;font-size:18px;font-weight:600;min-height:46px;padding:0 12px;cursor:pointer}.vs button[aria-pressed=true]{background:var(--main);color:var(--mainink);font-weight:800}
 .sent:not([class*=lv]):not(.em):not(.aibar){border-left:0;padding-left:0}
 #list .card summary{list-style:none;font-weight:500}#list .card summary::-webkit-details-marker{display:none}#list .card summary b{font-size:20px}
@@ -760,12 +760,32 @@ function speakText(g){
   T.push(g.emergency_notice,"자세한 내용은 화면을 확인하고, 궁금한 점은 약사에게 물어보세요.");
   return T.flatMap(t=>String(t).match(/[^.!?。]{1,170}[.!?。]?/g)||[]).map(x=>x.trim()).filter(Boolean)}
 function voiceSlow(){try{const v=localStorage.getItem("ansim_voice");if(v)return v==="slow"}catch(e){}const a=whoAge();return a!==null&&a>=VOICE_OLD}
+// 12/24: 듣는 사람과 비슷한 목소리. 기기에 그 성별의 한국어 목소리가 있으면 쓰고, 없으면 있는 목소리의 높낮이만 조금 맞춘다.
+const VO_M=/injoon|인준|hyunsu|현수|bongjin|봉진|gookmin|국민|minsu|민수|(^|[^a-z])male|남성/i,VO_F=/yuna|유나|sora|소라|suhyun|수현|sunhi|선히|jimin|지민|heami|혜미|seohyeon|서현|soonbok|순복|yujin|유진|google|female|여성/i;
+// 외부 서버로 글을 보내 읽는 목소리(localService=false)는 약 정보가 밖으로 나가므로 쓰지 않는다.
+const koAll=()=>((window.speechSynthesis&&speechSynthesis.getVoices())||[]).filter(v=>/^ko/i.test(v.lang)),koVoices=()=>koAll().filter(v=>v.localService!==false);
+const voF=v=>VO_F.test(v.name),voM=v=>!voF(v)&&VO_M.test(v.name);
+function voiceKind(){try{return localStorage.getItem("ansim_voice_kind")||"auto"}catch(e){return "auto"}}
+function voicePick(){const k=voiceKind(),ko=koVoices(),w=window.__who||{},age=whoAge();
+  if(k.startsWith("v:")){const v=ko.find(x=>x.name===k.slice(2));if(v)return {v,pitch:1}}
+  if(k==="high")return {v:ko.find(voF)||ko[0]||null,pitch:1.25};
+  const man=k==="low"||(k!=="female"&&w.sex==="남성"),hit=ko.find(man?voM:voF),v=hit||ko[0]||null;let pitch=man&&!hit?.75:1;
+  if(!["low","female"].includes(k)&&age!==null)pitch+=age>=VOICE_OLD?-.08:age<20?.12:0;return {v,pitch}}
+function voiceOpts(){const ko=koVoices(),k=voiceKind(),O=[["auto","나와 비슷한 목소리"],["female","여성 목소리"],["low",ko.some(voM)?"남성 목소리":"낮은 목소리"],["high","밝은 목소리"]];
+  if(ko.length>1)[...new Set(ko.map(v=>v.name))].slice(0,12).forEach((n,i)=>O.push(["v:"+n,`기기 목소리 ${i+1} (${n.replace(/^Microsoft\s+|\s+-\s+Korean.*$|\s*\(.*$/gi,"").trim()||n})`]));
+  return O.map(([v,t])=>`<option value="${esc(v)}"${v===k?" selected":""}>${esc(t)}</option>`).join("")}
+function voiceSet(k){try{localStorage.setItem("ansim_voice_kind",k)}catch(e){}if(!("speechSynthesis" in window))return;const y=window.speechSynthesis,on=y.speaking||y.pending;y.cancel();
+  setTimeout(()=>{if(on)return speak(window.__g);const u=new SpeechSynthesisUtterance("이 목소리로 안내해 드려요."),{v,pitch}=voicePick();u.lang="ko-KR";if(v)u.voice=v;u.pitch=pitch;u.rate=voiceSlow()?.8:1;if(!voiceNone())y.speak(u)},150)}
+const voiceNone=()=>koAll().length>0&&!koVoices().length;
+if("speechSynthesis" in window)try{speechSynthesis.getVoices()}catch(e){}  // 목소리 목록을 미리 불러 둔다
+if("speechSynthesis" in window&&speechSynthesis.addEventListener)speechSynthesis.addEventListener("voiceschanged",()=>{const b=document.querySelector("#voKind");if(b&&document.activeElement!==b)b.innerHTML=voiceOpts()});
 function voiceBtn(on){const b=$("#readIt");if(b){b.textContent=on?"멈추기":"핵심 안내 듣기";b.setAttribute("aria-pressed",String(on))}}
 function speak(g){
   if(!("speechSynthesis" in window)){alert("이 브라우저에서는 음성 안내를 쓸 수 없어요.");return}
   const y=window.speechSynthesis;if(y.speaking||y.pending){y.cancel();voiceBtn(false);return}
-  const L=speakText(g),kv=(y.getVoices()||[]).find(v=>/^ko/i.test(v.lang));voiceBtn(true);
-  L.forEach((c,i)=>{const u=new SpeechSynthesisUtterance(c);u.lang="ko-KR";if(kv)u.voice=kv;u.rate=voiceSlow()?.8:1;if(i===L.length-1)u.onend=()=>voiceBtn(false);y.speak(u)})}
+  if(voiceNone()){alert("이 기기에 한국어 목소리가 없어요. 기기 설정에서 한국어 음성을 내려받으면 들으실 수 있어요.");return}
+  const L=speakText(g),{v:kv,pitch}=voicePick();voiceBtn(true);
+  L.forEach((c,i)=>{const u=new SpeechSynthesisUtterance(c);u.lang="ko-KR";if(kv)u.voice=kv;u.pitch=pitch;u.rate=voiceSlow()?.8:1;if(i===L.length-1)u.onend=()=>voiceBtn(false);y.speak(u)})}
 function voiceSpeed(slow){try{localStorage.setItem("ansim_voice",slow?"slow":"normal")}catch(e){}
   document.querySelectorAll("[data-vs]").forEach(b=>b.setAttribute("aria-pressed",String((b.dataset.vs==="slow")===slow)));
   if("speechSynthesis" in window&&window.speechSynthesis.speaking){window.speechSynthesis.cancel();setTimeout(()=>speak(window.__g),150)}}
@@ -872,6 +892,13 @@ function setDxTerms(results){
 // 사전: 식약처 「의약품 표시 등에 관한 규정」 별표1 쉬운 용어, 식의약 용어 개선 55선, 서비스 보충(scripts/build_glossary.py 로 만든다)
 /*GLOSS-START*/const GLOSS={"가역성":"회복가능한","가임여성":"임신가능성 있는 여성","각막연화증":"각막무름증","간부전":"간기능상실","간찰진":"피부스침증","간헐성":"시간 간격을 두고 되풀이하여","간헐성파행증, 간헐파행증":"이따금 절뚝거림","감신미":"달고신맛","감정둔마":"감정무딤","강축증":"강직증","개방동맥관":"동맥관 개방증","개방창":"열린 상처","개시투여량":"첫 투여량","개열된 상처":"열린 상처","객담":"가래","거담제":"가래약","건냉소":"건조하고 시원한 곳","건냉암소":"건조, 시원, 어두운 곳","건성안":"눈마름","건소보관":"건조한 곳에 보관","건염":"힘줄염","건초염":"힘줄윤활막염","건피증":"피부건조증","검결막염":"눈꺼풀결막염","검구유착":"결막붙음증","게실":"곁주머니","격통":"심한 고통","견갑골":"어깨뼈","견관절":"어깨관절","견당식장애":"방향감각장애","견비부":"어깨와 팔","견수증후군":"어깨손증후군","견통":"어깨결림, 어깨통증","결막낭":"결막주머니","결막하":"결막밑","결찰술":"묶기, 묶음술","경견완증후군":"목어깨팔증후군","경구투여한다":"먹는다, 복용한다","경동맥":"목동맥","경미한":"가벼운, 대수롭지 않은","경부통":"목통증","경상이성체":"거울상 이성질체","경지증":"손발가락경화증","경직":"굳음","경추":"목뼈","경피적":"피부경유","경피증":"피부경화증","경피흡수제":"피부 흡수제","고관절":"엉덩관절","고뇨산혈증":"요산과다증","고령자":"노인","고부백선":"대퇴부백선","고식적":"증상 완화가 목적인","고정약진":"약에 의한 피부발진","고초열":"꽃가루 알레르기비염","고투여량":"투여량이 많음","고함량":"많은 함량","곤충자상":"벌레물린 상처","골다공증":"뼈엉성증","골연령":"뼈나이","골연화":"뼈연화","골이영양증":"뼈형성장애","골조송증":"뼈엉성증","골질환":"뼈 질환","골화 지연":"뼈발달지연","공기연하증":"공기삼킴증","공복":"빈 속","공수병":"물공포증","공여부":"주는 부위","공여자":"주는이, 주는 부위, 제공자, 제공 부위","과산증":"위산과다증","과이완":"심하게 이완됨","과호흡":"과다호흡","관류저하":"혈류감소","관상동맥":"심장동맥","괄약근":"조임근","광유성 사하제":"기름성 설사약","교원섬유":"콜라겐섬유","교원성 질환":"콜라겐 질환","구각염":"입꼬리염","구갈증":"목마름증","구개수":"목젖","구내염":"입안염","구내이상감":"입안이상감","구순건조감":"입술건조감","구순열":"입술갈림증","구순염":"입술염","구순유착증":"입술붙음증","구취":"입냄새","국한성":"특정 부분에 나타나는","굴염":"부비동염","근 긴장":"근육긴장","근경련":"근육경련","근긴장이상":"근육긴장이상","근무력증":"근육무력증","근변력":"근육 수축력","근병증":"근육병증","근위부":"몸쪽","근좌상":"근육타박상","근피신경":"근육피부신경","급성 호흡 부전":"급성 호흡 기능상실","급성동통":"급성통증","급속호흡":"빠른호흡","기명력":"새롭게 경험한 것을 기억하는 능력","기분변조":"기분저하증","기왕력":"병력","기왕증":"과거 질병","기외수축":"조기수축","기저치":"기본값","기지의":"이미 알려진","기형발현":"기형발생","기흉":"공기가슴증","길항작용":"억제작용, 대항작용","길항제":"억제제, 대항제","난원공개존":"열린타원구멍","난청":"귀먹음","내복하다":"먹다","내약성":"약에 대한 내성","내이":"속귀","냉암소":"시원하고 어두운 곳","냉한":"식은땀","네거티브리스트":"예외적 금지 목록","노동성 호흡곤란":"운동호흡곤란","노작성 호흡곤란":"운동호흡곤란","농가진":"고름딱지증","농양":"고름집","농포":"고름물집","농피증":"고름피부증","농흉":"가슴고름집","뇌수종":"물뇌증, 수두증","뇌일혈":"뇌출혈","뇨저류":"소변이 고임","누공":"샛길","누낭비강":"눈물주머니코안","누낭염":"눈물주머니염","누선염":"눈물샘염","늑간신경통":"갈비뼈 사이 신경통","늑골":"갈비뼈","다갈증":"목마름증","다맥색":"진한 갈색","다모증":"털과다증","다발성":"여러 부위에서 동시에 나타나는","다발성신경염":"여러신경염, 다발신경염","다제내성":"다종 약제 내성","다한증":"땀과다증","다행감":"과잉 행복감","다행증":"이상행복감","다형성홍반":"여러모양의 붉은 반점","단락술":"지름길, 지름술, 션트, 사잇길","단백뇨":"단백질이 섞인 오줌","단신증":"단일신장증","단안증":"외눈증","단회투여":"1회 투여","담객출":"가래뱉음","담낭절제술":"쓸개절제술","담낭축농":"고름쓸개, 고름담낭","담녹색":"엷은녹색, 연두빛","담도폐쇄증":"쓸개길폐쇄증","담마진":"두드러기","담즙울체":"쓸개즙정체","당내성":"포도당 내성","대구치":"큰어금니","대동맥류":"대동맥자루","대증요법":"증상별로 치료하는 방법","대증적":"증상에 대응하여","대퇴골":"넙적다리뼈","도찰하다":"바르고 문지르다","도포하다":"바르다","동통":"통증","두개골":"머리뼈","두경감":"현기증, 어지러움","두경부":"머리목부위","두부경증감":"현기증, 어지러움","두부단독":"머리나 얼굴이 세균 감염 등으로 열이 나고 붉어지며 붓고 아픈 증상","두중감":"머리무거움","등황색":"주황색","디스키네시아":"운동이상증","디스토니아":"근육긴장이상","레토르트 제품":"고온 살균 밀봉 제품","류마티양 관절염":"류마티스 관절염","류마티양관절염":"류마티스 관절염","마이크로 니들":"초미세 바늘","마일스톤":"단계별 진단표","만곡족":"휜발, 곤봉발","말단지절":"끝관절 마디","망상적혈구":"그물적혈구","맥관부종":"혈관부기, 혈관부종","맥관석회화":"혈관석회화","맥관염":"혈관염","맥립종":"다래끼","메디푸드":"환자용 식품","면역부전":"면역반응약화","무언증":"벙어리증","무유증":"젖마름증","무지외반증":"엄지발가락가쪽휨증","미각도착":"맛을 제대로 못느낌","미란":"짓무름","미로염":"내이염","미소혈관":"미세혈관계","미황색":"연노랑","밀전하여":"뚜껑을 꼭 닫아, 단단히 마개로 막아","밀키트":"간편 조리식","반상출혈":"피부에 검보랏빛 얼룩점이 생기는 내부출혈","반수치사량":"반수치사용량","반점상":"얼룩덜룩한 모양의","발백선증":"무좀","발적":"붉게 부어오름","발포정":"물에 녹여 복용하는 알약","방사선 조사":"방사선 쬐임","배담작용":"쓸개즙분비작용","백대하":"흰색 질분비물","백모증":"흰털증","범혈구":"전체 혈구","변력제":"심장근육수축 조절약","변색백선":"어루러기","변잠혈":"피섞인 변","병중병후":"병을 앓는 동안이나 회복 후","보장구":"장애인 보조기","보존식":"식중독 검사용 보존식","보체고정법":"도움체고정법","봉소염":"벌집염","부안검":"덧눈꺼풀","부유감":"들뜨는 느낌","부전수축":"심장박동정지","부정교합":"맞물림장애, 교합장애","분무하다":"뿌리다","분비선":"분비샘","분시박출량":"분당박출량","불용성":"녹지 않는","불현성":"증상이 나타나지 않는","불현성화":"겉으로 드러나지않게","비갑개절제술":"코선반절제술","비강내":"코안","비강진":"잔비늘증","비경구":"먹는 약이 아닌","비문증":"날파리증","비색법":"색측정법","비종대":"지라비대","비출혈":"코피","비충혈":"코막힘","빈삭호흡":"빠른호흡","빈호흡":"빠른 호흡","사건수면":"수면 이상 행동","사지냉감":"팔다리 찬느낌","산립종":"콩다래끼","산반동":"(반작용으로 인한) 위산과다분비","산성증":"산증","산욕기":"출산후기","산혈증":"혈액이 산성화 되는 증상","산후 출혈":"분만 후 출혈","살세포":"살해세포","살응애제":"진딧물 살충제","상경적으로":"경쟁적으로","상악골":"위턱뼈","상안검":"윗눈꺼풀","상완골":"위팔뼈","상완외측":"위팔 바깥쪽","생물학적 제제":"생물학적 의약품","서방형":"효과가 지속적으로 나타나는","설변색":"혀의 변색","설안염":"눈(snow)에 의한 눈의 염증","설유착증":"혀유착증","세균총":"세균집단","세그먼트":"조각, 분절, 부분, 구역","세극등":"틈새등","세뇨관":"콩팥뇨세관","소구증":"작은입증","소수포(성)":"물집","소양감":"가려움","소양증":"가려움증","소염제":"항염증제, 염증약","소이증":"작은귀증","소파술":"긁어냄(술)","소포제":"거품 제거제","속발성":"이차, 제이","속발성 고혈압":"이차 고혈압","수명감":"눈부심","수산결석":"수산칼슘돌","수의근":"맘대로근","수족구":"손발입병","수족냉증":"손발이 차가움","수족지":"손발가락","수태능":"임신능력","수포음":"거품소리","수활액낭종":"물낭, 물주머니","스마트필":"지능형 알약","스케일 업":"규모 확대","슬개골":"무릎뼈","슬관절":"무릎관절","슬와근의":"오금","시겔라증":"이질","시몽감":"흐린시력","시아노시스":"청색증","시조절장애":"시각조절장애","식간에":"식사때와 식사때 사이에","식피술":"피부이식술","식피창":"피부 이식후 생긴 상처","신경근병증":"신경뿌리병증","신독성":"신장독성","신성 빈혈":"신장성 빈혈","신세뇨관":"신장세뇨관","신손상":"신장손상","신장병증":"콩팥병증","신장애":"신장장애","실독증":"읽기곤란증","실보증":"보행불능(증)","실행증":"행위상실증","심계항진":"두근거림","심박율":"심장박동율","심상성여드름":"(보통)여드름","심와부":"명치부위","심인성":"정신탓, 마음탓","심장압전":"심장눌림증","심재성":"드러나지 않는","심폐독성":"폐동맥 고혈압","심흉비증대":"심횽비 증가","쌍태임신":"쌍둥이임신","아나필락시쇽":"과민성 쇼크","아나필락시스":"급성 중증 과민증","아두 골반 불균형":"머리 골반 불균형","아시도시스":"산증","아키네시아":"운동불능증","악안면":"턱얼굴","안검 하수":"눈꺼풀 처짐증","안검내반":"속말림, 눈꺼풀속말림","안검염":"눈꺼풀염","안검하수":"눈꺼풀처짐","안구건조증":"눈마름증","안구자통":"눈의(찌르는듯한) 통증","안구작열감":"눈의 화끈거림","안구진탕":"눈떨림, 안진","안구진탕증":"눈떨림","안내압":"눈내부 압력","안와주위부종":"눈주변 부기","알칼로시스":"알칼리증","암적색":"검붉은 색","액취":"겨땀내","야맹증":"밤에 잘 못 보는 증상","역연동":"거꿀꿈틀운동","역위증":"좌우바뀜증","연성하감균":"무른궤양균","연소성":"어리거나 젊은나이에 나타나는","연소성 류마티양 관절염":"소아 류마티스 관절염","연하곤란":"삼킴곤란","연하운동":"삼킴운동","연하장애":"삼킴곤란","열개창":"열린상처, 개방창","염기성":"알칼리성","염모제":"모발 염색약","염좌통":"삔 통증","예각부":"날카로운 부분","오가노이드":"장기 유사체","오심":"신물성 메스꺼움","와우각":"와우, 달팽이관","와우기관":"와우관, 달팽이관","외골증":"뼈돌출증","외이도":"바깥귀길","외피용 연고제":"피부 연고제","요당양성":"소변에 포도당이 배출됨","요배통증":"허리, 등 통증","요잠혈":"피섞인 소변, 피섞인 오줌","요천통":"허리통증","요추간원판":"허리척추원반","요추골":"허리뼈","요폐":"요도 막힘증","요폐색":"요로폐색","용량의존적":"용량에 비례하는","용량의존적인":"용량에 비례하는","용이하게":"쉽게","용이하도록":"쉽도록","용이하며":"쉬우며","용해하여":"녹여서","원발월경통":"원발성 생리통","월경곤란증":"생리통","웨비나":"화상 토론","웨어러블 기기":"착용형 기기","위부포만감":"상복부 팽창감","위아전절제술":"대부분위절제술","위양성":"거짓양성","위음성":"거짓음성","위중감":"위가 답답한 느낌","위하수":"위처짐","유루증":"눈물흘림","유산산증":"젓산 산증","유상물질":"기름상태물질","유양동절제술":"꼭지돌기절제술","유즙루":"젖흐름증, 유즙분비과다","유즙울체":"젖고임","유착결여":"안붙음","유타증":"침과다증","유합술":"융합, 융해, 고정술","유행성이하선염":"볼거리","육안으로":"눈으로","윤상형":"둥근모양","율속단계":"속도결정단계","의거하여":"따라서, 좇아서, 근거삼아","의주감":"스멀거림","이구전색":"귀지떡, 귀지전색","이긴장증":"근육긴장이상","이두근":"두갈래근","이완되다":"풀어지다, 느즈러지다, 늘어지다","이인증":"자아상실감, 자아분리감","이장성":"되풀이 증상","이중맹검":"환자, 의사 모두 모르게 임상시험하는 방법","이출혈":"귀출혈","이폐감":"귀가 먹먹한 느낌","이폐색감":"귀가 막힌 느낌","이하선":"귀밑샘","이형성증":"형성이상","인습성":"흡습성","인플루엔자":"독감","일과성":"한번 나타나고 없어지는","일광화상":"햇볕화상","임신 초삼분기":"임신 첫3개월","임플란트":"인공치아이식","자반, 자색반":"자주색반점","작열감":"화끈감","장간막":"창자간막","장문합술":"장연결(술)","장염전":"창자꼬임","장중적증":"장겹침증","장중첩":"창자겹침증, 장겹침증","장폐색증":"창자막힘증","저작운동":"씹는운동","저해제":"억제제","적자색":"붉은 자주색","전격성간염":"급격히 발병하는 간염","전기소작":"전기지짐","전립선":"전립샘","전신조홍":"온몸이 붉어짐","전신홍조":"온몸이 붉어짐","전염단핵구증":"전염성 단핵구","전위성":"전위, 변위","전정장애":"평형기능장애","절종증":"종기증","절창증":"종기(증)","점상출혈":"출혈점","접형골":"나비뼈","제동맥":"탯줄동맥","제세동기":"잔떨림제거기","조갑장애":"손, 발톱병","조갑주위염":"손발톱주위염","조갑진균증":"손발톱진균증","조균증":"털곰팡이증","조발형":"조기발생형","조위염":"손발톱주위염","조혈모세포":"줄기세포","족근골":"발목뼈","족부백선":"발백선증, 무좀","족장,족저":"발바닥","족지간)":"손, 발가락사이","종창":"부기","좌골신경염":"궁둥이뼈신경염","주관절":"팔꿉 관절","주산기":"출산전후기","증점제":"점도 증진제","지간(수지간":"손, 발가락사이","지남력상실":"지남력장애","지방패드":"지방덩이","지주막":"거미막","진경작용":"경련멈춤작용","진구성 심근 경색":"오래된 심근경색증","진양":"가려움증 완화","진전":"떨림증","진해거담제":"기침가래약","진해제":"기침약","착감각":"감각이상","찰과상":"긁힌 상처","창상봉합":"상처꿰맴, 상처봉합","창상피복재":"상처 보호재","척주전만":"척주앞굽음증","척주측만증":"척주옆굽음증","척주후만증":"척주뒤굽음증","천자통":"찌름통증","천포창":"물집증","체순환":"온몸순환","체액저류":"체액 고임","초발성":"처음 발생","초회량":"처음 복용(사용)량","초회용량":"처음 투여량","초회통":"처음통증","최기형":"기형발생","최기형성":"기형유발성","충수절제술":"막창자꼬리절제술, 맹장꼬리절제술","취한증":"땀악취증","치과용 유닛":"치과용 복합 진료 의자","치근관":"치아뿌리관","치아맹출":"이돋이","치육 비대":"잇몸이 붓는 증상","치육염":"잇몸염","치은비후":"잇몸이 붓는 증상","치은염":"잇몸염","치주질환":"치아주위조직질환","카피약":"후발약, 제네릭의약품","코스메틱":"화장품","콜드 체인":"저온 냉장 유통","탈감작":"과민성 제거, 약화","퇴행성 관절질환":"퇴행성 관절염","파탄출혈":"파열성 출혈","파행(증)":"절뚝거림","패취제":"붙이는 약","편평족":"평발","폐농양":"폐고름집","폐부전":"폐기능 저하","포도상구균":"포도알균","표재성":"표면에 있는","피부감작성":"피부 과민 반응성","핍뇨증":"소변감소증","핍정액증":"정액저하증","하악골":"아래턱뼈","하퇴궤양":"다리종아리궤양","합지증":"손발가락붙음증","항문누공":"항문샛길","항삼출작용":"진물억제작용","헤르니아":"탈장","헤마토크리트":"적혈구용적률","현기증":"어지러움","현성화":"겉으로 드러나게","혈병퇴축":"혈병뒤당김, 응혈뒤당김","혈행역학":"혈액동력학, 혈류역학","형성부전":"형성장애","형성장애":"형성이상","호기성 호흡곤란":"내쉬기 곤란","호흡완만":"느린호흡","홍피증":"홍색피부증","활액막":"윤활, 윤활막","황색시증":"노랗게 보이는 병","횡격막":"가로막","횡문근융해증":"횡문근용해","흉내고민":"가슴쓰림","흑모설":"검은털모양혀","흑토증":"혈액구토","흡기성 호흡곤란":"들이쉬기 곤란","희치증":"치아부족증"};/*GLOSS-END*/
 let glRe=null,glT=0,glObs=null;
+// 12/24: '국내이상사례'의 '내이', '정신장애'의 '신장애'처럼 다른 낱말 속에 든 글자에는 풀이를 붙이지 않는다. 앞에 붙은 글자가 없거나, 아래 말일 때만 붙인다.
+const GL_PRE=new Set("각막 자궁경부 점막 구강점막 식도 피부 근육 목 경부 사지 골 근골 복부 치주 간 항문주위 편도주위 피하 종양 안면 혀 내부후두 관절 국소 다리 얼굴다리 유선 유방 구진 림프절 허리 항문부 급성전신발진 발진 전신성발진성 전신발진 전신발진성 기관 위장관 손가락 말기 중증 경증 급성 만성 칼슘 칼슘채널 수용체 전염성 심 비대심 생식기 간대성 양성 거세저항성 대 경피 건성 환원효소 효소 아민산화효소 혈관형성 베타 진행 전신 장내 궤양성 비스테로이드 스테로이드성 인두 흉부 안검 신장 근위 오디 요산 정자 흉골 뼈 열공 열공성 뇌 추간판 조기 말단 마비성 권고 골수 두골 폐 심실 척추 자가 동종 황색 신성 견갑".split(" "));
+function glOk(t,i,k,end){const pre=(t.slice(0,i).match(/[가-힣]+$/)||[""])[0],post=t.slice(end,end+4);
+  if(pre&&!GL_PRE.has(pre))return false;
+  if(k==="내이")return /^($|[^가-힣]|의|에|염)/.test(post);
+  if(k==="진전")return !/^(된|되|될|됨|한|하|시|속)/.test(post)&&!/(의|병|암|질환|종양)\s*$/.test(t.slice(0,i));
+  return true}
 function glInit(){const ks=Object.keys(GLOSS).sort((a,b)=>b.length-a.length);if(!ks.length)return;
   glRe=new RegExp(ks.map(t=>t.replace(/[.*+?^${}()|[\]\\]/g,"\\$&").replace(/ /g,"\\s?")).join("|"),"g");
   glRun();glObs=new MutationObserver(()=>{clearTimeout(glT);glT=setTimeout(glRun,300)});
@@ -885,7 +912,7 @@ function glRun(){if(!glRe)return;
     while(w.nextNode()){const n=w.currentNode;glRe.lastIndex=0;if(n.nodeValue&&glRe.test(n.nodeValue)&&!skip(n))nodes.push(n)}
     nodes.forEach(n=>{const t=n.nodeValue,blk=blockOf(n),done=new Set(((blk&&blk.dataset.gl)||"").split("|").filter(Boolean));
       const f=document.createDocumentFragment();let last=0,hit=false,m;glRe.lastIndex=0;
-      while((m=glRe.exec(t))){const k=glKey(m[0]);if(!k)continue;const easy=GLOSS[k],end=m.index+m[0].length;
+      while((m=glRe.exec(t))){const k=glKey(m[0]);if(!k||!glOk(t,m.index,k,m.index+m[0].length))continue;const easy=GLOSS[k],end=m.index+m[0].length;
         const after=t.slice(end,end+easy.length+3),nxt=end===t.length?n.nextSibling:null;
         if(done.has(k)||after.replace(/^\s/,"").startsWith("("+easy)||after.startsWith(" ("+easy)||(nxt&&nxt.classList&&nxt.classList.contains("gloss")))continue;
         f.appendChild(document.createTextNode(t.slice(last,end)));const sp=document.createElement("span");sp.className="gloss";sp.textContent="("+easy+")";
@@ -1157,7 +1184,7 @@ async function openGuide(){try{
   $("#gd").innerHTML=`<button class="hide" id="backRv" type="button">뒤로</button>
     <div class="gh"><h1>내 약 안내</h1></div><p class="gwho">${esc([(window.__who||{}).sex,(window.__who||{}).by?(window.__who||{}).by+"년생":""].filter(Boolean).join(", "))}${(window.__who||{}).sex?" 기준으로 확인했어요":""}</p><p class="gsub" id="gdTop">${dxs.length?`${esc(dxs.slice(0,2).join(", "))}${dxs.length>2?` 외 ${dxs.length-2}개`:""}`:"서류에 병명이 없어요"}</p>
     <section class="voice" aria-label="음성 안내"><button class="btn sub" id="readIt" type="button" aria-pressed="false">핵심 안내 듣기</button>
-      <span class="vs" role="group" aria-label="읽는 빠르기"><button type="button" data-vs="slow" aria-pressed="${voiceSlow()}">천천히</button><button type="button" data-vs="normal" aria-pressed="${!voiceSlow()}">보통</button></span></section>
+      <span class="vs" role="group" aria-label="읽는 빠르기"><button type="button" data-vs="slow" aria-pressed="${voiceSlow()}">천천히</button><button type="button" data-vs="normal" aria-pressed="${!voiceSlow()}">보통</button></span><label class="vk"><span>목소리</span><select id="voKind">${voiceOpts()}</select></label></section>
     ${top.length?`<section class="card first"><h2>먼저 확인하세요</h2>${top.join("")}</section>`:""}
     <section class="card list" aria-label="처방받은 약"><h2>처방받은 약 ${g.items.length}개</h2>${meds}</section>
     <section class="card list" aria-label="더 알아보기"><h2>더 알아보기</h2>
@@ -1188,7 +1215,7 @@ async function openGuide(){try{
       res.querySelectorAll(".cand").forEach(c=>c.onclick=()=>{if(EXTRA.some(x=>x.item_seq===c.dataset.s))return;EXTRA.push({item_seq:c.dataset.s,item_name:c.dataset.n});saveExtra();openGuide()});
     }catch(e){}},300)}}
   $("#docOpen").onclick=()=>openMoreDoc(g);drawDx();
-  $("#readIt").onclick=()=>speak(g);document.querySelectorAll("[data-vs]").forEach(b=>b.onclick=()=>voiceSpeed(b.dataset.vs==="slow"));
+  $("#readIt").onclick=()=>speak(g);$("#voKind").onchange=e=>voiceSet(e.target.value);document.querySelectorAll("[data-vs]").forEach(b=>b.onclick=()=>voiceSpeed(b.dataset.vs==="slow"));
   window.__pairs=g.pairs||[];fillEasy();
   $("#showSch").onclick=openSchedule;
   $("#showChat").onclick=openChat;
@@ -1391,10 +1418,12 @@ $("#showGuide").onclick=()=>{OTHER=null;openGuide()};
 // 배치: 약 화면(안내서·시간표·상담) 아래 = 의약품 정보 오류 신고 + 부작용 신고 방법 / 계정 메뉴 = 서비스 불편 신고만
 const REP_LINK_TXT='이 화면의 약 정보가 식약처 원문과 다르거나 이상하면 <a href="#" data-rop>의약품 정보 오류 신고</a>';
 const AE_LINE='약을 먹고 몸에 이상이 생겼다면 <a href="#" data-rae>의약품 부작용 신고 방법 보기</a>';
-const AE_INFO=`<div class="rAE hide"><div class="sent lvapr">의약품 부작용 신고는 식품의약품안전처(한국의약품안전관리원)가 받아 조사해요. 복약이에서는 받지 않아요.</div>
-    <div class="sent">① <a href="https://nedrug.mfds.go.kr" target="_blank" rel="noopener">의약품안전나라</a> → 전자민원/보고 → 이상사례 → 국내이상사례보고(일반인) <span class="note">(회원가입 없이 신고할 수 있어요)</span></div>
-    <div class="sent">② 의약품 부작용 보고 및 피해구제 상담센터 ☎ 1644-6223 또는 14-3330 <span class="note">(전화가 어려운 청각·언어 장애인은 손말이음센터 ☎ 107을 거쳐 문의할 수 있어요)</span></div>
-    <div class="note">증상이 심하면 약 먹기를 멈추고 바로 의사·약사에게 알리세요. 응급 상황이면 119에 전화하세요.</div>
+const AE_INFO=`<div class="rAE nohl hide"><b>의약품 부작용 신고 방법</b>
+    <p>증상이 심하면 약을 더 드시지 말고 바로 의사·약사에게 알려 주세요. 응급 상황이면 119에 전화하세요.</p>
+    <p><b>인터넷으로 신고</b><br><a href="https://nedrug.mfds.go.kr" target="_blank" rel="noopener">의약품안전나라</a>에서 아래 순서로 들어가세요. 회원가입 없이 신고할 수 있어요.<br>전자민원/보고 → 이상사례 → 국내이상사례보고(일반인)</p>
+    <p><b>전화로 신고</b><br>의약품 부작용 보고 및 피해구제 상담센터<br><a href="tel:1644-6223">1644-6223</a> 또는 <a href="tel:14-3330">14-3330</a></p>
+    <p>전화가 어려운 청각·언어 장애인은 손말이음센터 <a href="tel:107">107</a>을 거쳐 문의할 수 있어요.</p>
+    <p class="note">부작용 신고는 식품의약품안전처와 한국의약품안전관리원에서 받아요. 복약이에서는 받지 않아요.</p>
     <button class="btn sub" type="button" data-raeclose>안내 접기</button></div>`;
 const repIdle=()=>`<p class="fine">${REP_LINK_TXT}</p><p class="fine">${AE_LINE}</p>${AE_INFO}`;
 function repLink(scr){return `<div class="repArea" data-scr="${scr}">${repIdle()}</div>`}
@@ -1625,7 +1654,7 @@ function careWizard(n){const w=document.getElementById("careW");
       <label for="cwNP">등록 사실을 알릴 다른 가족 휴대전화번호(선택)</label><input id="cwNP" inputmode="tel" maxlength="20">
       <div class="note">${CARE_RESP}</div><details><summary>이분이 내용을 이해하기 어려우시면</summary>${CARE_NOCONSENT}</details>
       <button class="btn sub" type="button" onclick="careWizard(2)">이전</button><button class="btn" type="button" id="cwNext">다음</button></div>`;
-    $("#cwSpeak").onclick=()=>{try{const u=new SpeechSynthesisUtterance(consentText);u.lang="ko-KR";u.rate=.9;speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}};
+    $("#cwSpeak").onclick=()=>{try{const u=new SpeechSynthesisUtterance(consentText);const {v}=voicePick();u.lang="ko-KR";if(v)u.voice=v;u.rate=.9;speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}};
     const cv=$("#cwSig"),cx=cv.getContext("2d");let pts=[],down=false;CW.sig="";cx.lineWidth=3;cx.lineCap="round";cx.strokeStyle="#222";
     const pos=e=>{const r=cv.getBoundingClientRect();return [Math.round((e.clientX-r.left)*cv.width/r.width),Math.round((e.clientY-r.top)*cv.height/r.height)]};
     cv.onpointerdown=e=>{down=true;cv.setPointerCapture(e.pointerId);const [x,y]=pos(e);pts.push(`M${x} ${y}`);cx.beginPath();cx.moveTo(x,y)};
