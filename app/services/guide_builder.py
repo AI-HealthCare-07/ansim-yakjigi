@@ -237,6 +237,7 @@ def assemble_guide(items: list[dict], pairs: list[dict], skipped: list[dict] | N
             "dur_note": ("이 약은 식약처에 등록된 금기·주의 정보가 없어요. 다만 안전하다는 뜻은 아니에요." if not dur else None),
             "status": it.get("status"), "added": bool(it.get("added")), "ingredient_match": bool(it.get("ingredient_match")), "anticancer": bool(it.get("anticancer")), "rare": bool(it.get("rare")), "severe": bool(it.get("severe")),
             "approval": list(it.get("approval") or []),
+            "alcohol": it.get("alcohol"),
         })
     emergency = []  # 허가 원문 중 '중지하고 상의' 류 문장을 맨 위 응급 카드에 원문 그대로(짧게: 약마다 1건, 전체 3건)
     seen_em: set[str] = set()

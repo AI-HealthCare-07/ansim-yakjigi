@@ -756,6 +756,7 @@ function permitHtml(it){
   return acc("어디에 쓰는 약인가요",foldParas(S.efficacy.paragraphs,S.efficacy.ref)+u(S.efficacy))
     +acc("어떻게 복용하나요",foldParas(S.usage.paragraphs,S.usage.ref)+u(S.usage))
     +acc(`먹을 때 주의할 점`,warn)
+    +(it.alcohol?acc("술을 마셔도 되나요",`<p><b>${esc(it.alcohol.head)}</b></p>`+paras(it.alcohol.sentences,it.warnings_ref)):"")
     +acc("보관 방법",S.storage.text?`<div class="sent">${esc(S.storage.text)}${refs(S.storage.ref)}</div>`:u(S.storage))}
 let OTHER=null;let EXTRA=[];
 const exKey=()=>"ansim_extra_"+DOC;  // 이 브라우저 탭에만 기억한다(서버에 저장하지 않고, 탭을 닫으면 사라진다)

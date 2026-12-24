@@ -17,7 +17,7 @@ from tortoise import connections
 
 from app.apis.v1.review_routers import medicine_status
 from app.dependencies.security import CurrentUserId
-from app.services import easy_words, hira_cases
+from app.services import alcohol_notes, easy_words, hira_cases
 from app.services.approval import approval_cats
 from app.services.dup_check import load_dups
 from app.services.guide_builder import assemble_guide, is_anticancer, permit_paragraphs
@@ -78,6 +78,10 @@ async def _load_item(conn, item_seq: str, drug_name: str | None, item_id=None, a
             dur_items = [dict(r, by_ingredient=True) for r in await conn.execute_query_dict(SQL_DUR_BY_INGR, [item_seq])]
         except Exception:  # noqa: BLE001
             dur_items = []
+    try:  # 12/24: 술에 관한 원문은 주의사항 전체에서 찾는다(경고·금기·상호작용 포함)
+        nb = await conn.execute_query_dict("SELECT nb_doc_data AS nb FROM medicine_permit_detail WHERE item_seq = $1", [item_seq])
+    except Exception:  # noqa: BLE001
+        nb = []
     flags = {}
     try:  # medicine_permit_flags 표가 아직 없거나 적재 전이면 구분 정보 없이 진행한다
         fl = await conn.execute_query_dict("SELECT rare_drug_yn, atc_code FROM medicine_permit_flags WHERE item_seq = $1", [item_seq])
@@ -88,7 +92,7 @@ async def _load_item(conn, item_seq: str, drug_name: str | None, item_id=None, a
         "item_id": item_id, "drug_name": drug_name or m["item_name"], "item_seq": item_seq,
         "item_name": m["item_name"], "entp_name": m["entp_name"], "ee": m["ee"], "e_efcy": m.get("e_efcy"), "ud": m["ud"],
         "storage": m["storage"], "change_date": m["change_date"],
-        "warnings": warnings, "dur_items": dur_items,
+        "warnings": warnings, "dur_items": dur_items, "alcohol": alcohol_notes.summary(nb[0]["nb"] if nb else None, warnings),
         "status": await medicine_status(conn, item_seq), "added": added,
         "anticancer": is_anticancer(m.get("class_no"), m.get("class_name"), flags.get("atc_code")) or hira_cases.is_anticancer_seq(item_seq),
         "severe": hira_cases.is_severe_seq(item_seq),
