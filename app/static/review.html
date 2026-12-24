@@ -1,6 +1,8 @@
 <!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>안심 약지기 - 복약이 · 약 확인</title>
+<link rel="manifest" href="/api/v1/home/manifest.json"><link rel="icon" type="image/png" sizes="192x192" href="/api/v1/home/icon-192.png"><link rel="apple-touch-icon" href="/api/v1/home/icon-180.png">
+<meta name="theme-color" content="#FFFDE0"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="복약이">
 <style>
 :root{--bg:#FFFDE0;--card:#F9FAF8;--soft:#FFFFFF;--fill:#FFFFFF;--ink:#000000;--main:#FFF170;--mainink:#000000;--edge:#2B2B2B;--cardline:#D9DCD2;--warn:#D9480F;--line:#C9CDC5;--mqbg:#FFFFFF;--mqin:#FFFFFF;--mqedge:#E1E4DE;--mqline:#FFF170;--link:#9A5200}
 @media(prefers-color-scheme:dark){:root{--bg:#161715;--card:#222420;--soft:#1b1c19;--fill:#33362f;--ink:#f6f7f3;--main:#F2DB3E;--mainink:#000000;--edge:#d9dcd3;--cardline:#383b34;--line:#565a50;--mqbg:#222420;--mqin:#1b1c19;--mqedge:#383b34;--mqline:#F2DB3E;--link:#EDBE7F}}
@@ -240,7 +242,7 @@ details>summary::after,.asks .chip::after{border-color:currentColor!important}.s
 .hero{display:flex;align-items:center;gap:14px;margin:0 0 18px}.hero .intro{margin:0;font-size:19px}.hero>div{min-width:0}.bk{flex:none;width:112px;height:130px}.bk svg{width:100%;height:100%;display:block}.hero.up{margin:0 0 14px}.hero.up .bk{width:94px;height:110px}.hero.up .big{margin:0}.bksay{margin:4px 0 0;font-size:18px;font-weight:700;color:var(--link)}.bksay:empty{display:none}
 .wbk{display:flex;align-items:center;gap:10px}.bkf{width:46px;height:48px;flex:none}
 /* 12/24: 로그인 여부를 확인하기 전에는 서류 화면을 보이지 않는다. 0.5초를 넘기면 기다림 문구를 보인다 */
-#waitBox{display:none;text-align:center;padding:96px 16px;font-size:19px}body.wait #waitBox{display:block;animation:waitIn .2s .5s both}body.wait main>*:not(#waitBox){display:none!important}@keyframes waitIn{from{opacity:0}to{opacity:1}}
+#waitBox{display:none;text-align:center;padding:96px 16px;font-size:19px}#exitTip{position:fixed;left:50%;bottom:104px;transform:translateX(-50%);z-index:60;width:max-content;max-width:calc(100vw - 32px);background:#000;color:#fff;font-size:18px;font-weight:600;padding:12px 18px;border-radius:14px}#exitTip[hidden]{display:none}body.wait #waitBox{display:block;animation:waitIn .2s .5s both}body.wait main>*:not(#waitBox){display:none!important}@keyframes waitIn{from{opacity:0}to{opacity:1}}
 </style></head><body class="wait"><main>
 <div id="waitBox" role="status">잠시만 기다려 주세요.</div>
 <h1><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2.5l11.5 4.2v8.6c0 6.8-4.7 11.9-11.5 14.2C9.2 27.2 4.500 22.100 4.500 15.300V6.700z" fill="#FFF170" stroke="#000" stroke-width="2" stroke-linejoin="round"/><g transform="rotate(-40 16 16)" fill="#fff" stroke="#000" stroke-width="2"><rect x="8.500" y="12.200" width="15" height="7.600" rx="3.800"/><path d="M16 12.200v7.600"/></g></svg><span><span class="nb">안심 약지기</span> <span class="sub1">- 복약이</span></span></h1>
@@ -454,7 +456,7 @@ async function authSubmit(ev){ev.preventDefault();const err=$("#authErr");err.te
       if(!r.ok){err.textContent=authMsg(await r.json().catch(()=>({})),r.status);return}}
     const r=await fetch(API+"/auth/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...lid,password}),credentials:"same-origin"});
     const b=await r.json().catch(()=>({}));if(!r.ok){err.textContent=authMsg(b,r.status);return}
-    setAT(b.access_token);location.reload()
+    setAT(b.access_token);try{sessionStorage.removeItem("ansim_guard");history.replaceState({doc:null,screen:"up"},"","#up")}catch(e){}guardPut();location.reload()
   }catch(e){err.textContent="연결할 수 없어요. 잠시 뒤 다시 시도해 주세요."}finally{$("#authGo").disabled=false}}
 let VDEMO=false,VID=null,VTOK=null,VM=null;
 function vShow(){$("#vBox").style.display=(UP&&VDEMO)?"block":"none"}
@@ -486,6 +488,12 @@ document.addEventListener("DOMContentLoaded",async()=>{
   document.querySelectorAll("#vBox [data-vm]").forEach(x=>{x.onclick=()=>vPick(x.dataset.vm)});
   try{const r=await fetch(API+"/auth/verify/mode");const b=await r.json();VDEMO=!!b.demo}catch(e){VDEMO=false}
   vShow()});
+// 홈 화면에 추가(12/24): 아이콘으로 열면 주소창 없이 앱처럼 보인다. 약 정보를 기기에 따로 저장하지는 않는다.
+let HOME_EV=null;window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();HOME_EV=e});
+async function homeAdd(){if(matchMedia("(display-mode:standalone)").matches||navigator.standalone){alert("이미 홈 화면의 아이콘으로 열어 사용하고 계세요.");return}
+  if(HOME_EV){const e=HOME_EV;HOME_EV=null;e.prompt();return}
+  const ios=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+  alert(ios?"아이폰·아이패드에서는 이렇게 추가해 주세요.\n\n1. 사파리에서 이 화면을 엽니다.\n2. 공유 단추를 누릅니다.\n3. '홈 화면에 추가'를 누릅니다.":"이렇게 추가해 주세요.\n\n1. 브라우저의 메뉴(점 세 개)를 누릅니다.\n2. '홈 화면에 추가' 또는 '앱 설치'를 누릅니다.\n\n카카오톡 등 다른 앱 안에서 열었다면 크롬이나 삼성 인터넷에서 열어 주세요.")}
 async function logout(sw){let ok=false;try{ok=(await fetch(API+"/auth/logout",{method:"POST",credentials:"same-origin"})).ok}catch(e){}
   if(!ok){alert("로그아웃하지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.");return}
   setAT(null);try{sessionStorage.clear();if(sw)sessionStorage.setItem("ansim_sw","1")}catch(e){}location.reload()}
@@ -500,7 +508,16 @@ function curScreen(){for(const id of ["chat","sch","gd","rv"]){const el=document
 let LAST_ST=null,POPPING=false;
 function histMark(){if(POPPING||RESTORING)return;const sc=curScreen(),key=sc+"|"+(DOC||""),st={doc:DOC||null,screen:sc};
   try{if(LAST_ST===null)history.replaceState(st,"","#"+sc);else if(LAST_ST!==key)history.pushState(st,"","#"+sc)}catch(e){}LAST_ST=key}
-window.addEventListener("popstate",async e=>{const st=e.state;if(!st)return;POPPING=true;
+// 뒤로 가기로 서비스 밖으로 바로 나가지 않게(12/24): 맨 앞에 멈춤 칸을 하나 두고, 거기 닿으면 첫 화면을 보여 주며 알린다. 한 번 더 뒤로 가면 나간다.
+const isIn=()=>!document.body.classList.contains("out")&&!document.body.classList.contains("wait");
+function guardPut(){try{if(sessionStorage.getItem("ansim_guard"))return;const st=history.state&&history.state.screen?history.state:{doc:DOC||null,screen:curScreen()};
+  history.replaceState({guard:1},"","#up");history.pushState(st,"","#"+st.screen);sessionStorage.setItem("ansim_guard","1")}catch(e){}}
+document.addEventListener("click",()=>{if(!isIn())return;try{if(history.state&&history.state.guard){const sc=curScreen();history.pushState({doc:DOC||null,screen:sc},"","#"+sc);LAST_ST=sc+"|"+(DOC||"")}else guardPut()}catch(e){}},true);
+let tipT=0;function exitTip(){let t=$("#exitTip");if(!t){t=document.createElement("div");t.id="exitTip";t.setAttribute("role","status");document.body.appendChild(t)}
+  t.textContent="한 번 더 뒤로 가시면 서비스에서 나가요.";t.hidden=false;clearTimeout(tipT);tipT=setTimeout(()=>{t.hidden=true},3500)}
+window.addEventListener("popstate",async e=>{const st=e.state;if(!isIn())return;
+  if(!st||st.guard){POPPING=true;["#rv","#gd","#sch","#chat"].forEach(x=>$(x)&&$(x).classList.add("hide"));$("#up").classList.remove("hide");window.scrollTo(0,0);setTimeout(()=>{POPPING=false;LAST_ST="up|"+(DOC||"");flowDraw()},0);if(st)exitTip();return}
+  POPPING=true;
   try{["#rv","#gd","#sch","#chat"].forEach(x=>$(x)&&$(x).classList.add("hide"));
     if(st.screen==="up"||!st.doc){$("#up").classList.remove("hide");window.scrollTo(0,0)}
     else{DOC=st.doc;await load();
@@ -548,7 +565,7 @@ function startViewWatch(){if(viewObs)return;viewObs=new MutationObserver(()=>{if
 (async()=>{try{let careOn=false;try{careOn=!!JSON.parse(sessionStorage.getItem("ansim_care")||"null")}catch(x){}
   const mr=await apiFetch(API+"/documents/member-info"+(careOn?"?self=1":""));if(!mr.ok){if(mr.status===401)showAuth();else waitFail();return}const m=await mr.json();setTimeout(()=>restoreView().finally(waitEnd),0);
   const sex=m.gender_label||"확인 안 됨";if(!careOn)window.__who={sex:m.gender_label||"",by:m.birth_year||null};
-  document.getElementById("memberBar").innerHTML=`<span class="brand"><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2.5l11.5 4.2v8.6c0 6.8-4.7 11.9-11.5 14.2C9.2 27.2 4.500 22.100 4.500 15.300V6.700z" fill="#FFF170" stroke="#000" stroke-width="2" stroke-linejoin="round"/><g transform="rotate(-40 16 16)" fill="#fff" stroke="#000" stroke-width="2"><rect x="8.500" y="12.200" width="15" height="7.600" rx="3.800"/><path d="M16 12.200v7.600"/></g></svg><span><span class="nb">안심 약지기</span> <span class="sub1">- 복약이</span></span></span><details class="acctm"><summary aria-label="내 정보와 고객센터 열기"><b>${esc(m.name||"내 정보")}${m.name?"님":""}</b></summary><div class="acctp"><p class="whom">${esc(sex)}${m.birth_year?` · ${esc(String(m.birth_year))}년생`:""}${m.email_masked?`<br>${esc(m.email_masked)}`:m.phone_masked?`<br>${esc(m.phone_masked)}`:""}${(sex==="남성"&&!careOn)?"<br>임부 금기 항목은 회색으로 표시돼요":""}</p><button class="btn sub" type="button" onclick="logout(true)">다른 계정으로 로그인</button><button class="btn sub lo2" type="button" onclick="logout()">로그아웃</button><div class="acctg">개인정보</div><button class="btn sub" type="button" onclick="meOpen()">내 정보 수정하기</button><button class="btn sub" type="button" onclick="careOpen()">가족·돌봄</button><button class="btn sub" type="button" id="withdrawConsent">건강정보 동의 취소(철회)</button><button class="btn sub" type="button" id="withdrawAcct">회원 탈퇴</button><p class="note">동의를 취소(철회)하거나 탈퇴해서 지운 기록은 되돌릴 수 없고, 철회를 취소할 수도 없어요.</p><div class="acctg">화면</div><button class="btn sub" type="button" id="bkSeason" onclick="BK.flip()">복약이 명절 옷 끄기</button><div class="acctg">고객센터</div><button class="btn sub" type="button" onclick="repMenu()">서비스 불편 신고</button></div></details>`;flowDraw();BK.draw()}catch(e){waitFail()}})();
+  document.getElementById("memberBar").innerHTML=`<span class="brand"><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2.5l11.5 4.2v8.6c0 6.8-4.7 11.9-11.5 14.2C9.2 27.2 4.500 22.100 4.500 15.300V6.700z" fill="#FFF170" stroke="#000" stroke-width="2" stroke-linejoin="round"/><g transform="rotate(-40 16 16)" fill="#fff" stroke="#000" stroke-width="2"><rect x="8.500" y="12.200" width="15" height="7.600" rx="3.800"/><path d="M16 12.200v7.600"/></g></svg><span><span class="nb">안심 약지기</span> <span class="sub1">- 복약이</span></span></span><details class="acctm"><summary aria-label="내 정보와 고객센터 열기"><b>${esc(m.name||"내 정보")}${m.name?"님":""}</b></summary><div class="acctp"><p class="whom">${esc(sex)}${m.birth_year?` · ${esc(String(m.birth_year))}년생`:""}${m.email_masked?`<br>${esc(m.email_masked)}`:m.phone_masked?`<br>${esc(m.phone_masked)}`:""}${(sex==="남성"&&!careOn)?"<br>임부 금기 항목은 회색으로 표시돼요":""}</p><button class="btn sub" type="button" onclick="homeAdd()">홈 화면에 추가하기</button><button class="btn sub" type="button" onclick="logout(true)">다른 계정으로 로그인</button><button class="btn sub lo2" type="button" onclick="logout()">로그아웃</button><div class="acctg">개인정보</div><button class="btn sub" type="button" onclick="meOpen()">내 정보 수정하기</button><button class="btn sub" type="button" onclick="careOpen()">가족·돌봄</button><button class="btn sub" type="button" id="withdrawConsent">건강정보 동의 취소(철회)</button><button class="btn sub" type="button" id="withdrawAcct">회원 탈퇴</button><p class="note">동의를 취소(철회)하거나 탈퇴해서 지운 기록은 되돌릴 수 없고, 철회를 취소할 수도 없어요.</p><div class="acctg">화면</div><button class="btn sub" type="button" id="bkSeason" onclick="BK.flip()">복약이 명절 옷 끄기</button><div class="acctg">고객센터</div><button class="btn sub" type="button" onclick="repMenu()">서비스 불편 신고</button></div></details>`;flowDraw();BK.draw()}catch(e){waitFail()}})();
 const NFC={};
 function openRow(id){const d=document.getElementById(id);if(!d)return;d.open=true;d.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth",block:"start"})}
 function refreshVisitQs(){const b=document.getElementById("vqBox");if(!b||!window.__vq)return;const {qs,qh}=window.__vq;let ex=[];

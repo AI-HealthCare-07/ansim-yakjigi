@@ -5,6 +5,7 @@ from app.apis.v1.care_routers import care_router
 from app.apis.v1.chat_routers import chat_router
 from app.apis.v1.document_routers import document_router
 from app.apis.v1.guide_routers import guide_router
+from app.apis.v1.home_routers import home_router
 from app.apis.v1.privacy_routers import privacy_router
 from app.apis.v1.report_routers import report_router
 from app.apis.v1.review_routers import drug_router, review_router
@@ -23,3 +24,4 @@ v1_routers.include_router(chat_router)
 v1_routers.include_router(drug_router)
 v1_routers.include_router(care_router)
 v1_routers.include_router(report_router)
+v1_routers.include_router(home_router)
