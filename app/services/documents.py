@@ -101,7 +101,7 @@ async def save_upload(
     consent_ai: bool = False,
 ) -> dict:
     if doc_type not in DOC_TYPES:
-        raise UploadError(400, "INVALID_DOC_TYPE", "문서 종류를 다시 골라 주세요.")
+        raise UploadError(400, "INVALID_DOC_TYPE", "문서 종류를 다시 선택해 주세요.")
     if not (consent_document_processing and consent_health_sensitive):
         raise UploadError(400, "CONSENT_REQUIRED",
                           "문서 처리 동의와 건강 민감정보 동의를 모두 체크해야 문서를 읽을 수 있어요.")

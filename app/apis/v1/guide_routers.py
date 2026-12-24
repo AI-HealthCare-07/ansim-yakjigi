@@ -17,7 +17,7 @@ from tortoise import connections
 
 from app.apis.v1.review_routers import medicine_status
 from app.dependencies.security import CurrentUserId
-from app.services import easy_words
+from app.services import easy_words, hira_cases
 from app.services.approval import approval_cats
 from app.services.dup_check import load_dups
 from app.services.guide_builder import assemble_guide, is_anticancer, permit_paragraphs
@@ -90,7 +90,8 @@ async def _load_item(conn, item_seq: str, drug_name: str | None, item_id=None, a
         "storage": m["storage"], "change_date": m["change_date"],
         "warnings": warnings, "dur_items": dur_items,
         "status": await medicine_status(conn, item_seq), "added": added,
-        "anticancer": is_anticancer(m.get("class_no"), m.get("class_name"), flags.get("atc_code")),
+        "anticancer": is_anticancer(m.get("class_no"), m.get("class_name"), flags.get("atc_code")) or hira_cases.is_anticancer_seq(item_seq),
+        "severe": hira_cases.is_severe_seq(item_seq),
         "rare": flags.get("rare_drug_yn") == "Y",
         "approval": await approval_cats(conn, m["item_name"]),
     }
@@ -115,23 +116,34 @@ def _dx_list(v) -> list[dict]:
     return [d for d in (v or []) if isinstance(d, dict)][:30]
 
 
-def dx_cover(items: list[dict], dxs: list[dict]) -> dict[str, bool]:
-    """승인 절차 약마다, 서류 병명 중 하나라도 허가 효능·효과 글에 적혀 있으면 True(글자 찾기, 적합 판단 아님)."""
-    from app.services.approval_status import is_flagged
+def _dx_label(dxs: list[dict]) -> list[str]:
+    """서류 병명을 화면에 보일 글자로: 'C34.9 상세불명의 기관지 또는 폐의 악성 신생물'."""
+    out = []
+    for d in dxs:
+        s = " ".join(x for x in (d.get("kcd_code"), d.get("name") or d.get("kcd_name")) if x)
+        if s and s not in out:
+            out.append(s)
+    return out
+
+
+def dx_cover(items: list[dict], dxs: list[dict]) -> dict[str, list[str]]:
+    """약마다 서류 병명이 들어 있는 허가 효능·효과 문장(글자 찾기, 적합 판단 아님). 12/24: 승인 절차 약만이 아니라 모든 약을 견준다.
+    효능 글이 없는 약은 견줄 수 없으므로 넣지 않는다."""
     from app.services.dx_match import core_terms, efficacy_sentences
-    out: dict[str, bool] = {}
+    out: dict[str, list[str]] = {}
     for it in items:
-        if not is_flagged(it) or not it.get("item_seq"):
+        if not it.get("item_seq"):
             continue
         text = "\n".join(permit_paragraphs(it.get("ee"), True) or [(it.get("e_efcy") or "").strip()])
-        out[it["item_seq"]] = any(efficacy_sentences(text, core_terms(d)) for d in dxs)
+        if text.strip():
+            out[it["item_seq"]] = list(dict.fromkeys(s for d in dxs for s in efficacy_sentences(text, core_terms(d))))[:3]
     return out
 
 
 async def _build_guide(uid: int, document_id: uuid.UUID, other_meds: str | None, extra_seqs: list[str], extra_dx: list[dict] | None = None):
     conn = connections.get("default")
     doc = await conn.execute_query_dict(
-        "SELECT status, diagnoses FROM documents WHERE document_id = $1 AND user_id = $2 AND owner_check IN ('CONFIRMED_AUTO','CONFIRMED_SELF')", [document_id, uid])
+        "SELECT status, diagnoses, visit_date FROM documents WHERE document_id = $1 AND user_id = $2 AND owner_check IN ('CONFIRMED_AUTO','CONFIRMED_SELF')", [document_id, uid])
     if not doc:
         return JSONResponse(status_code=404, content={"error_code": "NOT_FOUND", "message": "문서를 찾을 수 없어요."})
     rows = await conn.execute_query_dict(SQL_ITEMS, [document_id])
@@ -143,7 +155,7 @@ async def _build_guide(uid: int, document_id: uuid.UUID, other_meds: str | None,
         if not r["item_seq"]:
             st = await official_status(conn, r["drug_name"])  # 약을 고르지 않고 공식 허가 상태만 알린다
             why = (st["note"] + " 오래된 문서라면 지금은 약 정보를 확인할 수 없어요." if st
-                   else "우리가 가진 약 정보에서 이 이름의 약을 찾지 못했어요.")
+                   else "이 이름의 약을 찾지 못했어요.")
             skipped.append({"drug_name": r["drug_name"], "reason": "이름은 처방전 그대로 기록했어요(복약 시간표에도 들어 있어요). 연결된 약이 없어서 주의 정보는 안내할 수 없어요. " + why + " 약사에게 꼭 확인하세요."})
             continue
         it = await _load_item(conn, r["item_seq"], r["drug_name"], r["item_id"])
@@ -170,8 +182,13 @@ async def _build_guide(uid: int, document_id: uuid.UUID, other_meds: str | None,
     if len(seqs) >= 2:
         pairs = await conn.execute_query_dict(SQL_PAIRS, [seqs])
     dxs = _dx_list(doc[0].get("diagnoses")) + [d for d in (extra_dx or [])[:20] if isinstance(d, dict)]
+    from app.services.dx_match import core_terms
+    rx_date = str(doc[0].get("visit_date") or "")[:10] or None
+    regimen = hira_cases.regimen_cases(items, [d.get("kcd_code") or "" for d in dxs], rx_date)
+    terms = [t for d in dxs for t in core_terms(d)]
+    general = {i["item_seq"]: hira_cases.general_cases(i["item_seq"], terms) for i in items if not i.get("anticancer")}
     dups = (await load_dups(conn, seqs)) + [{"kind": "SAMEDRUG", "seqs": [q], "label": None} for q in same_rx]
-    out = {"document_id": str(document_id), **assemble_guide(items, pairs, skipped, other_meds if other_meds in ("yes", "no", "later") else None, dups, approval_dx=(bool(dxs), dx_cover(items, dxs)))}
+    out = {"document_id": str(document_id), **assemble_guide(items, pairs, skipped, other_meds if other_meds in ("yes", "no", "later") else None, dups, approval_dx=(bool(dxs), dx_cover(items, dxs), _dx_label(dxs), regimen, general))}
     # 회원 성별이 남성(M)으로 등록돼 있으면 임부 금기 항목은 지우지 않고 회색(muted)으로 표시한다. 성별이 비어 있거나 여성이면 그대로 둔다.
     try:
         u = await conn.execute_query_dict("SELECT gender, birth_year FROM users WHERE user_id = $1", [uid])
@@ -184,7 +201,7 @@ async def _build_guide(uid: int, document_id: uuid.UUID, other_meds: str | None,
     out["sex_alerts"] = sex_alerts(out.get("items", []), sex)
     for a in out["sex_alerts"]:
         out.setdefault("ask_professional", []).insert(0, {"question": f"{a['item_name']}: 여성에게 사용하지 않는 약으로 알려져 있어요. 처방이 맞는지 확인해 주세요.",
-                                                          "reason": "식약처 금기 정보에 여성에게 사용할 수 없다고 올라 있어요.", "level": "BAN"})
+                                                          "reason": "식약처 금기 정보에 여성에게 사용할 수 없다고 등록되어 있어요.", "level": "BAN"})
     from datetime import date
 
     from app.services.dur_relevance import adjust
@@ -217,7 +234,7 @@ async def get_guide_easy(uid: CurrentUserId, document_id: uuid.UUID, ai: bool = 
     return await _build_easy(uid, document_id, [], ai)
 
 
-AI_DECLINED_NOTE = "AI 서비스 이용 동의 없이 볼 수 있는 쉬운 설명이 아직 없어요. 아래 ② 의약품 허가 정보의 원문을 확인해 주세요."
+AI_DECLINED_NOTE = "아직 쉬운 약 설명이 없어요. 약마다 있는 허가 정보 원문을 확인해 주세요."
 
 
 class EasyBody(BaseModel):
@@ -293,11 +310,11 @@ async def _build_easy(uid: int, document_id: uuid.UUID, extra_seqs: list[str], a
     items = sorted(items + fb.get("items", []), key=lambda x: order.get(x["item_seq"], 99))
     if not items:
         return {"available": False, "items": [], "note": "쉬운 설명을 만들지 못했어요. 아래 허가 정보 원문을 확인해 주세요."}
-    note = "공식 자료(식약처 허가 문서)를 근거로 AI가 쉬운 말로 옮겼어요. 원문은 아래 ② 의약품 허가 정보에서 확인하세요."
+    note = "공식 자료(식약처 허가 문서)를 근거로 AI가 쉬운 말로 옮겼어요. 원문은 약마다 있는 허가 정보에서 확인하세요."
     if fb.get("items"):
         note += " AI 설명이 검사를 통과하지 못한 약은 식약처 e약은요 원문(또는 미리 만들어 검증한 설명)을 보여 드려요."
     if len(items) < len(drugs):
-        note += f" 쉬운 설명이 없는 약 {len(drugs) - len(items)}개는 ② 의약품 허가 정보 원문을 확인해 주세요."
+        note += f" 쉬운 설명이 없는 약 {len(drugs) - len(items)}개는 약마다 있는 허가 정보 원문을 확인해 주세요."
     return _with_rx({"available": True, "ai_generated": bool(res), "items": items, "note": note + " 정확한 복용은 처방과 약사 안내를 따르세요."}, rows)
 
 
@@ -344,12 +361,11 @@ SELECT efficacy AS e, usage AS u, caution AS c, generator FROM medicine_easy_tex
 
 # AI 미동의여도 쉬운 설명이 나오는 약이 있다(e약은요, 미리 만들어 검증한 설명). "못 받는다"고 단정하지 않고
 # 이 약에 설명이 있는지라는 사실만 본문에 쓴다. 서비스·동의 안내는 작은 글씨(ai_option)로 따로 준다(12/16 DESIGN).
-NOAI_LEAD_SOME = "AI 서비스 이용 동의 없이 볼 수 있는 쉬운 약 설명(식약처 e약은요 원문, 미리 만들어 검증한 설명)이에요."
-NOAI_AI_OPTION = "설명이 없는 약도 쉬운 말로 받아 보시려면 서류를 올릴 때 [선택] AI 서비스 이용 동의에 체크해 주세요."
+NOAI_LEAD_SOME = "AI 없이 볼 수 있는 쉬운 약 설명이에요(식약처 e약은요 원문 또는 미리 만들어 검증한 설명)."
+NOAI_AI_OPTION = "쉬운 약 설명을 보고 싶으시면 'AI 안내 받기'를 이용하세요."  # 12/24: 안내서 안의 단추로 바로 켤 수 있다
 
 
-def _noai_lead_none(missing: int) -> str:
-    return f"올리신 약 {missing}개는 아직 쉬운 약 설명이 없어요(주로 전문의약품이에요)."
+NOAI_LEAD_NONE = "올리신 약은 아직 쉬운 약 설명이 없어요."
 
 
 def _first(text: str | None, n: int = 2, limit: int = 300) -> str:
@@ -388,14 +404,14 @@ async def _easy_without_ai(conn, rows: list[dict]) -> dict:
             missing += 1
     note = ("AI 없이 식약처 'e약은요'(일반인용 의약품 설명) 원문 일부를 그대로 보여 드려요."
             + (" 일부 약은 공개 자료로 미리 만들어 검증한 설명이에요." if pre_used else "")
-            + (f" 쉬운 설명이 아직 없는 약 {missing}개(주로 전문의약품)는 아래 ② 의약품 허가 정보 원문을 확인해 주세요." if missing else "")
+            + (f" 쉬운 설명이 아직 없는 약 {missing}개(주로 전문의약품)는 약마다 있는 허가 정보 원문을 확인해 주세요." if missing else "")
             + " 정확한 복용은 처방과 약사 안내를 따르세요.")
     base = {"ai_declined": True, "ai_generated": False, "ai_option": NOAI_AI_OPTION if missing else ""}
     if not items:
         if not missing:
             return {**base, "available": False, "items": [], "lead": "", "note": AI_DECLINED_NOTE}
-        return {**base, "available": False, "items": [], "lead": _noai_lead_none(missing),
-                "note": "아래 ② 의약품 허가 정보 원문을 확인하고, 궁금한 점은 약사에게 물어보세요."}
+        return {**base, "available": False, "items": [], "lead": NOAI_LEAD_NONE,
+                "note": "약마다 있는 허가 정보 원문을 확인하고, 궁금한 점은 약사에게 물어보세요."}
     return {**base, "available": True, "items": items, "lead": NOAI_LEAD_SOME, "note": note}
 
 
@@ -480,8 +496,8 @@ async def _build_schedule(uid: int, document_id: uuid.UUID, extra: list[dict], a
     for g in await load_dups(conn, all_seqs):
         grp = " + ".join(PAREN.sub("", names.get(q, q)).strip() for q in g["seqs"])
         risk_dup.update(PAREN.sub("", names.get(q, q)).strip() for q in g["seqs"])
-        dup_notes.append(f"{grp}: " + ((f"같은 성분({g['label']})이 들어 있는 약으로 올라 있어요(식약처 허가정보)." if g.get("label") else "같은 주성분이 들어 있는 약으로 올라 있어요(건강보험심사평가원 약가 정보).") if g["kind"] == "INGREDIENT"
-                         else f"같은 효능군({g['label']})으로 올라 있어요(식약처 DUR 효능군 중복 정보)."))
+        dup_notes.append(f"{grp}: " + ((f"같은 성분({g['label']})이 들어 있는 약으로 등록되어 있어요(식약처 허가정보)." if g.get("label") else "같은 주성분이 들어 있는 약으로 등록되어 있어요(건강보험심사평가원 약가 정보).") if g["kind"] == "INGREDIENT"
+                         else f"같은 효능군({g['label']})으로 등록되어 있어요(식약처 DUR 효능군 중복 정보)."))
     ban_notes, seen_ban = [], set()  # 함께 복용 금기: 같은 칸이 아니어도, 직접 추가한 약이어도 모두 보여 준다(안내서·상담과 같게)
     if len(all_seqs) >= 2:
         for pr in await conn.execute_query_dict(SQL_PAIRS, [all_seqs]):
@@ -491,11 +507,11 @@ async def _build_schedule(uid: int, document_id: uuid.UUID, extra: list[dict], a
             seen_ban.add(key)
             risk_ban.update(PAREN.sub("", names.get(q, q)).strip() for q in (pr["item_seq_a"], pr["item_seq_b"]))
             ban_notes.append({"drugs": [PAREN.sub("", names.get(q, q)).strip() for q in (pr["item_seq_a"], pr["item_seq_b"])],
-                              "text": (pr.get("prohbt_content") or "").strip() or "식약처 금기·주의 정보에 함께 복용 금기로 올라 있어요."})
+                              "text": (pr.get("prohbt_content") or "").strip() or "식약처 금기·주의 정보에 함께 먹으면 안 되는 약으로 등록되어 있어요."})
     for q in sorted(same_seqs):  # 같은 약이 서로 다른 서류(또는 직접 추가)에 또 올라 있음
         nm = PAREN.sub("", names.get(q, q)).strip()
         risk_dup.add(nm)
-        dup_notes.append(f"{nm}: 같은 약이 서로 다른 서류(또는 직접 추가)에 또 올라 있어요. 중복 처방일 수 있어요(올려 주신 서류).")
+        dup_notes.append(f"{nm}: 같은 약이 다른 서류에도 있거나 직접 추가되어 있어요. 중복 처방일 수 있어요(올려 주신 서류).")
     return {"document_id": str(document_id), **build_schedule(rows), "table": table, "merge_notes": sorted(set(merge_notes)),
             "added_items": added, "dup_notes": dup_notes, "ban_notes": ban_notes,
             "risk_names": {"ban": sorted(risk_ban), "dup": sorted(risk_dup - risk_ban)}}

@@ -17,6 +17,7 @@ wheels/
 data/raw/
 data/pill_images/
 data/
+!app/data/
 .DS_Store
 docs/ref/
 

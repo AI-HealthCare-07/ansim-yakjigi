@@ -15,7 +15,7 @@ import re
 SLOT_ORDER = ["MORNING", "LUNCH", "DINNER", "BEDTIME", "DAILY_UNSPECIFIED", "AS_NEEDED"]
 SLOT_LABELS = {"MORNING": "아침", "LUNCH": "점심", "DINNER": "저녁", "BEDTIME": "자기 전",
                "DAILY_UNSPECIFIED": "하루 1번 · 시간은 처방 안내대로", "AS_NEEDED": "필요할 때"}
-NOTE = "처방에 적힌 횟수와 복용 시점을 칸에 옮긴 표예요. 정확한 복용 시간은 처방한 의사·약사의 안내를 따르세요."
+NOTE = "처방에 적힌 횟수와 시간에 맞춰 정리했어요. 정확한 복용 시간은 의사·약사의 안내를 따르세요."
 AS_NEEDED_RE = re.compile(r"필요\s*시|필요할\s*때|증상\s*시")
 TEXT_SLOTS = [("MORNING", re.compile(r"아침")), ("LUNCH", re.compile(r"점심")),
               ("DINNER", re.compile(r"저녁")), ("BEDTIME", re.compile(r"취침|자기\s*전|잠자리"))]
@@ -79,7 +79,7 @@ EXAMPLE_TIMES = {"MORNING": "08:00", "LUNCH": "12:00", "DINNER": "18:00", "BEDTI
 MEAL_RE = re.compile(r"식후|식전|식사|공복|식간")
 DOSE_RE = re.compile(r"\d\s*(?:mg|g|mL|ml|μg|㎎|밀리그램|정|캡슐|포|회)")
 NO_MEAL_NOTE = "식사와의 관계는 처방에 적혀 있지 않아요. 약사에게 확인해 주세요."
-NO_PAIR_NOTE = "올려 주신 약끼리는 식약처 금기·주의 정보에서 같은 칸에 함께 먹으면 안 되는 조합이 확인되지 않았어요. 안전하다는 뜻은 아니에요."
+NO_PAIR_NOTE = "같은 시간에 먹는 약 중에는 함께 먹으면 안 된다고 식약처에 등록된 조합이 없어요. 다만 안전하다는 뜻은 아니에요."
 NO_DAYS_NOTE = "처방 일수가 보이지 않아 모든 날에 표시했어요."
 TABLE_KEYS = ["MORNING", "LUNCH", "DINNER", "BEDTIME", "DAILY_UNSPECIFIED", "AS_NEEDED"]
 MAX_DAYS = 120
@@ -148,7 +148,7 @@ def build_table(items: list[dict], start_date=None, pair_rows: list[dict] | None
         if a in placed and b in placed and set(placed[a]) & set(placed[b]):
             na = by_id[a].get("item_name") or by_id[a]["drug_name"]
             nb = by_id[b].get("item_name") or by_id[b]["drug_name"]
-            n = add("PAIR", f"{na} + {nb}", (pr.get("prohbt_content") or "").strip() or "식약처 금기·주의 정보에 함께 복용 금기로 올라 있어요.",
+            n = add("PAIR", f"{na} + {nb}", (pr.get("prohbt_content") or "").strip() or "식약처 금기·주의 정보에 함께 먹으면 안 되는 약으로 등록되어 있어요.",
                     "식약처 고시 의약품 적정사용(DUR) 정보")
             pair_ids |= {a, b}
             pair_note_n[a] = pair_note_n.get(a, []) + [n]
@@ -193,4 +193,4 @@ def build_table(items: list[dict], start_date=None, pair_rows: list[dict] | None
             "columns": [{"key": k, "label": SLOT_LABELS[k], "example_time": EXAMPLE_TIMES.get(k)} for k in cols_used],
             "rows": out_rows, "footnotes": notes,
             "pair_note": None if pair_ids else NO_PAIR_NOTE,
-            "time_note": "표의 시각은 일반적인 식사·취침 시간에 맞춘 예시예요. 처방 안내가 우선이고, 직접 바꿀 수 있어요."}
+            "time_note": "시각은 일반적인 식사·취침 시간에 맞춘 예시라서 직접 바꿀 수 있어요. 처방 안내가 우선이에요."}

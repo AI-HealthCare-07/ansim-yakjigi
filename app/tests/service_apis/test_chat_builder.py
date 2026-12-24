@@ -155,7 +155,7 @@ def test_병용_답변_항암제_안내():
     from app.services.chat_builder import answer_pairs
     items = [{"item_seq": "1", "item_name": "자이티가정", "anticancer": True}, {"item_seq": "2", "item_name": "B정"}]
     r = answer_pairs(items, [])
-    assert "병용해도 된다는 뜻은 아니니" in r["headline"] and "◆ 자이티가정 처방에 필요한 승인과 설명·동의 절차를 거쳤는지 알려 주세요." in r["visit_questions"]
+    assert "병용해도 된다는 뜻은 아니니" in r["headline"] and "◆ 자이티가정 처방에 필요한 승인과 동의 절차를 거쳤는지 알려 주세요." in r["visit_questions"]
     assert not any("조합" in q for q in r["visit_questions"])  # 항암제가 하나뿐이면 병용 조합 질문은 없다
     assert not any(w in r["headline"] + str(r["visit_questions"]) for w in ("본인부담", "비급여", "비용", "심평원"))
     r2 = answer_pairs(items + [{"item_seq": "3", "item_name": "항암C정", "anticancer": True}], [])
@@ -176,8 +176,8 @@ def test_한약_건강식품_질문은_살펴볼_수_없다고_알리고_질문�
     from app.services.chat_builder import answer_preset
     h = answer_preset("SUP-HERBAL", [])
     f = answer_preset("SUP-FOOD", [])
-    assert "살펴볼 수 없어요" in h["content"] and "한약" in h["visit_questions"][0] and not h["citations"]
-    assert "살펴볼 수 없어요" in f["content"] and "건강식품" in f["visit_questions"][0]
+    assert "확인할 수 없어요" in h["content"] and "한약" in h["visit_questions"][0] and not h["citations"]
+    assert "확인할 수 없어요" in f["content"] and "건강식품" in f["visit_questions"][0]
 
 
 def test_효능_효과_답은_허가_원문만_보여_준다():
@@ -185,7 +185,7 @@ def test_효능_효과_답은_허가_원문만_보여_준다():
     items = [{"item_seq": "1", "item_name": "가정", "ee": ["관절염의 증상과 징후의 완화"]},
              {"item_seq": "2", "item_name": "나정", "ee": []}]
     r = answer_preset("GEN-EFFICACY", items)
-    assert r["answer_status"] == "ANSWERED" and "처방한 의사와 조제한 약사에게" in r["headline"]
+    assert r["answer_status"] == "ANSWERED" and "처방한 의사나 조제한 약사에게" in r["headline"]
     assert r["citations"][0]["quoted_text"] == "관절염의 증상과 징후의 완화" and "나정: 허가 문서에서 효능·효과 문구를 찾지 못했어요" in r["content"] and len(r["citations"]) == 1
     assert answer_preset("GEN-EFFICACY", [items[1]])["answer_status"] == "NO_EVIDENCE"
     mix = [{"item_seq": "1", "item_name": "가정", "ee": ["* 180 mg", "알레르기 피부질환 관련 증상의 완화"]}, items[1]]
@@ -253,3 +253,32 @@ def test_직접_입력_판단_질문은_약사_문의로_안내():
     assert not d("이 약은 언제 먹어요") and not d("졸음 주의 문구가 있나요")
     r = answer_preset("BND-DECIDE", [])
     assert r["is_refusal"] and "약사·병원에 문의" in r["content"]
+
+
+def test_pregnancy_answer_starts_with_dur_ban():
+    """12/23: 임신 질문의 답 첫 줄에 식약처 임부 금기 지정을 먼저 알린다(12/22 가상 이용자 시험 P02)."""
+    from app.services.chat_builder import answer_preset
+
+    items = [
+        {"item_name": "제이트라세미정", "preg_ban": True,
+         "warnings": [{"warning_type": "SPECIAL_POP", "sentence": "임부 또는 임신하고 있을 가능성이 있는 여성은 투여하지 않는다.", "life_flags": [], "is_emergency": False}]},
+        {"item_name": "뮤텐캡슐200mg(아세틸시스테인)", "preg_ban": False, "warnings": []},
+    ]
+    r = answer_preset("GEN-PREG", items)
+    first = r["headline"].split("\n")[0]
+    assert "「제이트라세미정」" in first and "임부 금기" in first and "뮤텐" not in first
+    assert r["headline"].count("안심이님") == 1
+    assert "임부 금기" in answer_preset("SIT-PREG", items)["headline"]
+    assert answer_preset("GEN-PREG", [{"item_name": "A정", "preg_ban": True, "warnings": []}])["answer_status"] == "ANSWERED"
+    assert answer_preset("GEN-PREG", [{"item_name": "B정", "warnings": []}])["answer_status"] == "NO_EVIDENCE"
+
+
+def test_free_question_survives_retrieval_failure():
+    """12/23 가상 이용자 시험(Q20·R22·R29): 직접 질문의 문장 찾기가 실패하면 500이 났다. 실패해도 답(확인할 수 없어요)을 돌려준다."""
+    import inspect
+
+    from app.apis.v1 import chat_routers
+
+    src = inspect.getsource(chat_routers.post_message)
+    seg = src.split("retrieval.rank", 1)
+    assert "try:" in seg[0][-300:] and "except Exception" in seg[1][:400]
