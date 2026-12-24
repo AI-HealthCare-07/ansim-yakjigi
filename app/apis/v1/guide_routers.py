@@ -23,6 +23,7 @@ from app.services.dup_check import load_dups
 from app.services.guide_builder import assemble_guide, is_anticancer, permit_paragraphs
 from app.services.inactive_status import official_status
 from app.services.schedule_builder import build_schedule, build_table
+from app.services.warning_split import alerts
 
 guide_router = APIRouter(prefix="/documents", tags=["guides"])
 
@@ -92,7 +93,7 @@ async def _load_item(conn, item_seq: str, drug_name: str | None, item_id=None, a
         "item_id": item_id, "drug_name": drug_name or m["item_name"], "item_seq": item_seq,
         "item_name": m["item_name"], "entp_name": m["entp_name"], "ee": m["ee"], "e_efcy": m.get("e_efcy"), "ud": m["ud"],
         "storage": m["storage"], "change_date": m["change_date"],
-        "warnings": warnings, "dur_items": dur_items, "alcohol": alcohol_notes.summary(nb[0]["nb"] if nb else None, warnings),
+        "warnings": alerts(nb[0]["nb"] if nb else None) + list(warnings), "dur_items": dur_items, "alcohol": alcohol_notes.summary(nb[0]["nb"] if nb else None, warnings),
         "status": await medicine_status(conn, item_seq), "added": added,
         "anticancer": is_anticancer(m.get("class_no"), m.get("class_name"), flags.get("atc_code")) or hira_cases.is_anticancer_seq(item_seq),
         "severe": hira_cases.is_severe_seq(item_seq),

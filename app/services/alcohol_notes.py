@@ -27,6 +27,7 @@ AVOID_DRINK_RE = re.compile(
 NEUTRAL_RE = re.compile(r"영향을?\s*(?:받지|주지|미치지|증가시키지)|영향이?\s*없|상호\s*작용[은이]?\s*(?:없|발견되지|나타나지|관찰되지)|증강시키지|강화시키지|변화시키지|증가되지|변화가\s*없|연구되지|나타나지\s*않았")
 PATIENT_RE = re.compile(r"중독|남용|탐닉|의존|과민|불내성")
 MAX_LEN = 500
+CUPS_RE = re.compile(r"(?:[0-9]+|한|두|세|네|석)\s*잔\s*(?:이상|초과)")
 
 
 def is_drink(text: str) -> bool:
@@ -95,4 +96,7 @@ def summary(nb_xml: str | None, warnings: list[dict] | None = None, limit: int =
     """화면과 상담이 함께 쓰는 결과: {kind, head, sentences(원문)}."""
     found = notes(nb_xml, warnings)
     kind = found[0][0] if found else None
-    return {"kind": kind, "head": HEADS[kind], "sentences": [s for _, s in found[:limit]]}
+    head = HEADS[kind]
+    if any(CUPS_RE.search(s) for _, s in found[:limit]):  # '매일 세잔 이상'을 '두 잔까지는 괜찮다'로 읽지 않게 한다
+        head += " 적힌 양보다 적게 마시면 안전하다는 뜻은 아니에요."
+    return {"kind": kind, "head": head, "sentences": [s for _, s in found[:limit]]}
