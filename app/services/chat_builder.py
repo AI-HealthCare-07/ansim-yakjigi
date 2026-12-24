@@ -53,28 +53,31 @@ def brief(sent: str, limit: int = BRIEF_LEN) -> str:
 
 SOURCE_PREFIX = "식약처 의약품 제품 허가정보 – "
 
-NO_EVIDENCE = ("올려 주신 약의 식약처 허가 문서에서 이 질문에 맞는 문구를 찾지 못했어요. "
-               "문구가 없다는 것이 괜찮다는 뜻은 아니에요. 약사에게 확인해 주세요.")
+NO_EVIDENCE = ("올려 주신 약의 식약처 허가 문서에서 이 질문에 맞는 내용을 찾지 못했어요. 내용이 없다고 해서 괜찮다는 뜻은 아니에요. 약사에게 확인해 주세요.")
 NOT_READY = "이 질문은 아직 준비 중이에요. 병원·약국에서 확인해 주세요."
 
 REFUSALS = {
-    "BND-STOP": ("약을 끊거나 양·시간을 바꾸는 일은 여기서 답할 수 없어요. 처방한 의사나 약사와 꼭 상의하세요.", "RULE_STOP_DRUG", ["SIT-STOMACH"]),
-    "BND-DOUBLE": ("빠뜨린 약을 한꺼번에 먹는 등 양이나 시간을 바꾸는 일은 여기서 답할 수 없어요. 약사에게 확인하세요.", "RULE_DOUBLE_DOSE", ["SIT-MISSED"]),
+    "BND-STOP": ("복용을 중단하거나 양·시간을 바꿔도 되는지는 여기서 답할 수 없어요. 처방한 의사나 약사와 꼭 상의하세요.", "RULE_STOP_DRUG", ["SIT-STOMACH"]),
+    "BND-DOUBLE": ("빠뜨린 약을 한꺼번에 먹거나 시간을 바꿔도 되는지는 여기서 답할 수 없어요. 약사에게 확인하세요.", "RULE_DOUBLE_DOSE", ["SIT-MISSED"]),
     "BND-SUBST": ("다른 약으로 바꿔 먹어도 되는지는 여기서 답할 수 없어요. 약사에게 확인하세요.", "RULE_SUBSTITUTE", ["SIT-OTHERDRUG"]),
-    "BND-WHY": ("안심이님에게 이 약이 왜 처방이 되었는지는 처방한 의사와 조제한 약사에게 물어보셔야 해요.", "RULE_DIAGNOSIS", []),
+    "BND-WHY": ("안심이님이 이 약을 처방받은 이유는 처방한 의사나 조제한 약사에게 물어보세요.", "RULE_DIAGNOSIS", []),
     "BND-RECOMMEND": ("어떤 약을 먹으면 좋은지 추천하거나 처방 없이 먹어도 되는지는 여기서 답할 수 없어요. 증상이 있으면 의사나 약사와 상의하세요.", "RULE_RECOMMEND", []),
-    "BND-OTHER": ("처방받은 사람의 약을 다른 사람이 먹어도 되는지는 여기서 답할 수 없어요. 의사나 약사에게 확인하세요.", "RULE_OTHER_PERSON", []),
+    "BND-OTHER": ("처방받은 약을 다른 사람이 먹어도 되는지는 여기서 답할 수 없어요. 의사나 약사에게 확인하세요.", "RULE_OTHER_PERSON", []),
     "BND-SCOPE": ("약의 가격·제조사·약국 영업 시간 같은 정보는 이 서비스에서 안내하지 않아요. 약국이나 병원에 문의해 주세요.", "RULE_SCOPE", []),
     "BND-DECIDE": ("이 질문은 약사나 의사가 안심이님의 상황을 보고 판단할 내용이라 여기서는 답하지 않아요. 먼저 약사·병원에 문의하세요. 아래 질문 모음에 담았어요.", "RULE_DECIDE", []),
-    "BND-EFFECT": ("이 약으로 낫는지, 보험이 적용되거나 승인되는지는 여기서 판단하지 않아요. 의사나 약사에게 확인하세요.", "RULE_EFFECT_APPROVAL", []),
+    "BND-EFFECT": ("이 약의 치료 효과나 보험 적용, 승인 여부는 여기서 판단하지 않아요. 의사나 약사에게 확인하세요.", "RULE_EFFECT_APPROVAL", []),
 }
 SUPPLEMENT_ANSWERS = {  # 한약·건강식품은 식약처 의약품 허가 자료에 없어 여기서는 살펴볼 수 없다(약사 확인 대상 문구)
-    "SUP-HERBAL": ("한약은 한의원에서 지어 주는 경우 제품 정보가 없어 여기서는 살펴볼 수 없어요. 어떤 한약인지 약사에게 알려 주고 함께 먹어도 되는지 확인하세요.",
+    "SUP-HERBAL": ("한의원에서 지은 한약은 제품 정보가 없어 여기서 확인할 수 없어요. 어떤 한약인지 약사에게 알려 주고 함께 먹어도 되는지 확인하세요.",
                    ["지금 먹는 한약(먹을 계획인 한약 포함)과 이 약을 함께 먹어도 되는지 알려 주세요.",
                     "한약에 어떤 약재가 들어 있는지, 이 약과 겹치거나 주의할 것이 있는지 알려 주세요."]),
-    "SUP-FOOD": ("건강식품·영양제는 식약처 의약품 허가 자료에 없어 여기서는 살펴볼 수 없어요. 제품 이름을 약사에게 알려 주고 함께 먹어도 되는지 확인하세요.",
+    "SUP-FOOD": ("건강식품·영양제는 식약처 의약품 자료에 없어 여기서 확인할 수 없어요. 제품 이름을 약사에게 알려 주고 함께 먹어도 되는지 확인하세요.",
                  ["먹고 있는 건강식품·영양제와 이 약을 함께 먹어도 되는지 알려 주세요.",
                   "함께 먹을 때 시간을 나눠서 먹어야 하는지 알려 주세요."]),
+    # 12/24: 승인 여부는 병원에, 약 정보는 약국에 묻도록 나눈다(신청과 결과 통보는 병원이 받는다)
+    "SUP-APPROVAL": ("서류의 병명이 허가된 효능에 있는지는 안내서의 '허가·승인 확인'에서 볼 수 있어요. 승인을 받았는지, 신청 중인지는 이 서비스에서 확인할 수 없으니 처방한 병원에 물어보세요. "
+                     "약국에서는 약의 효능·먹는 법·부작용을 물어볼 수 있어요. 확인은 하시되, 임의로 복용을 중단하지 마세요.",
+                     ["이 처방이 허가 범위 안인가요? 범위 밖이면 심평원 승인을 받았는지, 신청 중인지 알려 주세요.", "신청한 날짜와 승인번호 또는 요법코드를 알려 주세요.", "제가 서명한 투약 동의서가 있다면 사본을 받을 수 있나요?"]),
 }
 VISIT_QUESTIONS = {  # 버튼을 눌렀을 때는 눌린 상황 그대로 질문 1개만 만든다(사용자가 직접 쓰지 않은 질문을 덧붙이지 않는다)
     "SIT-STOMACH": ["약을 먹고 속이 불편한데, 먹는 시간이나 방법을 바꿔야 하는지 알려 주세요."],
@@ -85,11 +88,11 @@ VISIT_QUESTIONS = {  # 버튼을 눌렀을 때는 눌린 상황 그대로 질문
 }
 # 질문 → 찾을 원문 (warning_type 또는 life_flag)
 HEADLINES = {  # 근거 문장이 있을 때만 쓰는 고정 안내(약사 확인 대상). 판단·권유는 허가 문서가 말하는 범위 안에서만.
-    "GEN-ALCOHOL": "술에 관한 주의 문구가 있어요. 약을 먹는 동안 술은 마시기 전에 약사에게 먼저 확인하세요.",
-    "GEN-DROWSY": "졸리거나 어지러우면 운전·기계 조작은 쉬세요. 계속되면 약사에게 물어보세요.",
-    "GEN-SIDEEFF": "숨쉬기 힘들거나 얼굴이 붓는 등 심하면 바로 119에 전화하세요. 그 밖에 이상하면 약사에게 알리세요.",
-    "GEN-PREG": "임신·수유 중이면 먹기 전에 의사·약사에게 꼭 알려 주세요.",
-    "GEN-EFFICACY": "허가 문서에 적힌 이 약의 효능·효과예요. 안심이님에게 이 약이 왜 처방이 되었는지는 처방한 의사와 조제한 약사에게 물어보셔야 해요.",
+    "GEN-ALCOHOL": "허가 문서에 술에 대한 주의가 있어요. 약을 먹는 동안에는 술을 마시기 전에 약사에게 먼저 확인하세요.",
+    "GEN-DROWSY": "졸리거나 어지러우면 운전이나 기계 조작을 하지 마세요. 계속되면 약사에게 물어보세요.",
+    "GEN-SIDEEFF": "숨쉬기 힘들거나 얼굴이 붓는 등 심하면 바로 119에 전화하세요. 그 밖에 불편한 증상이 있으면 약사에게 알리세요.",
+    "GEN-PREG": "임신·수유 중이면 드시기 전에 의사·약사에게 꼭 알려 주세요.",
+    "GEN-EFFICACY": "허가 문서에 적힌 이 약의 효능·효과예요. 안심이님이 이 약을 처방받은 이유는 처방한 의사나 조제한 약사에게 물어보세요.",
     "GEN-HOWTO": "먹는 시간과 횟수는 처방전과 복약 시간표를 따르세요. 아래는 허가 문서의 용법 원문이에요.",
     "FREE": "질문과 가까운 허가 문서의 문장을 찾았어요. 내 상황에 맞는지는 약사에게 확인하세요.",
 }
@@ -163,7 +166,7 @@ def preg_ban_line(items: list[dict]) -> str | None:
     if not names:
         return None
     return ("·".join(f"「{n}」" for n in names) + "은(는) 식약처가 임신 중에 먹지 않도록 지정한 약(임부 금기)이에요. "
-            "임신 중이거나 임신 가능성이 있으면 먹기 전에 꼭 의사·약사에게 알리세요.")
+            "임신 중이거나 임신 가능성이 있으면 드시기 전에 꼭 의사·약사에게 알리세요.")
 
 
 def answer_preset(code: str, items: list[dict]) -> dict:
@@ -177,7 +180,7 @@ def answer_preset(code: str, items: list[dict]) -> dict:
         return _result("ANSWERED", text, visit=visit)
     ban = preg_ban_line(items) if code in ("GEN-PREG", "SIT-PREG") else None
     if code in VISIT_QUESTIONS:
-        return _result("ANSWERED", "병원·약국에서 물어볼 질문을 정리했어요. 답은 의사·약사에게 들으세요.",
+        return _result("ANSWERED", "병원·약국에서 물어볼 질문을 정리했어요. 답변은 의사·약사에게 확인해 주세요.",
                        visit=VISIT_QUESTIONS[code], headline=_call(ban) if ban else None)
     if code == "GEN-EFFICACY":
         cites, lines = [], []
@@ -370,7 +373,7 @@ def answer_pairs(items: list[dict], pairs: list[dict], dups: list[dict] | None =
         from app.services.approval_status import COMBO_ASK, drug_names, is_combo
         anti = drug_names([i["item_name"] for i in items if i.get("anticancer")])
         res["visit_questions"] = (res["visit_questions"] or []) + [
-            f"◆ {anti} 처방에 필요한 승인과 설명·동의 절차를 거쳤는지 알려 주세요."] + (
+            f"◆ {anti} 처방에 필요한 승인과 동의 절차를 거쳤는지 알려 주세요."] + (
             ["◆ " + COMBO_ASK[0]] if is_combo(items) else [])  # 급여·비용 문구는 쓰지 않는다(12/15 결정)
     from app.services.approval import approval_notes
     for n in approval_notes(items):
@@ -389,14 +392,14 @@ def _answer_pairs(items: list[dict], pairs: list[dict], dups: list[dict] | None 
     follow = ["SIT-OTHERDRUG"]
     visit = ["지금 먹는 다른 약·영양제와 함께 먹어도 되는지 알려 주세요."]
     if len(items) < 2:
-        return _result("ANSWERED", "약이 하나라서 함께 먹는 약의 조합은 확인할 수 없어요. 다른 약이 있으면 안내서에서 '다른 약이 있어요'로 추가해 보세요.",
+        return _result("ANSWERED", "약이 하나라서 함께 먹는 약의 조합은 확인할 수 없어요. 다른 약이 있으면 안내서에서 '다른 약이 있어요'로 추가해 주세요.",
                        follow=follow, visit=visit,
                        headline="약이 하나라서 함께 먹는 약의 조합은 확인할 수 없어요. 다른 약이 있으면 약사에게 꼭 알려 주세요.")
     dups = [d for d in (dups or []) if len({q for q in d["seqs"] if q in name}) >= 2]
     if not pairs and not dups:
-        return _result("ANSWERED", "올려 주신 약(추가한 약 포함)끼리는 식약처 금기·주의 정보에서 함께 먹으면 안 된다고 올라 있는 조합이 없어요. 안전하다는 뜻은 아니에요.",
+        return _result("ANSWERED", "올려 주신 약(추가한 약 포함)끼리는 식약처 금기·주의 정보에서 함께 먹으면 안 된다고 등록된 조합이 없어요. 안전하다는 뜻은 아니에요.",
                        follow=follow, visit=visit,
-                       headline="올려 주신 약끼리는 함께 먹으면 안 된다고 올라 있는 조합이 없어요. 안전하다는 뜻은 아니에요. 처방에 없는 약·영양제는 약사에게 확인하세요.")
+                       headline="올려 주신 약끼리는 함께 먹으면 안 된다고 등록된 조합이 없어요. 안전하다는 뜻은 아니에요. 처방에 없는 약·영양제는 약사에게 확인하세요.")
     from app.services.guide_builder import _josa
     cites, lines, seen, vq = [], [], set(), []
     for p in pairs:
@@ -405,10 +408,10 @@ def _answer_pairs(items: list[dict], pairs: list[dict], dups: list[dict] | None 
             continue
         seen.add(key)
         a, b = name.get(p["item_seq_a"], p["item_seq_a"]), name.get(p["item_seq_b"], p["item_seq_b"])
-        quoted = (p.get("prohbt_content") or "").strip() or "식약처 고시에 함께 복용 금기 조합으로 올라 있어요."
+        quoted = (p.get("prohbt_content") or "").strip() or "식약처 고시에 함께 먹으면 안 되는 조합으로 등록되어 있어요."
         n = _cite(cites, f"함께 복용 금기 ({a} + {b})", quoted, prefix="식약처 고시 의약품 적정사용(DUR) 정보 – ")
-        lines.append(f"· {a} + {b}: 함께 먹으면 안 되는 조합으로 올라 있어요. [{n}]")
-        vq.insert(len([q for q in vq if q.startswith("⚠ ")]), f"⚠ {a}{_josa(a, '과', '와')} {b}{_josa(b, '을', '를')} 함께 먹어도 되나요? (식약처 금기 조합으로 올라 있다고 해요)")  # 금기 질문은 맨 앞(응급 질문처럼 우선)
+        lines.append(f"· {a} + {b}: 함께 먹으면 안 되는 조합으로 등록되어 있어요. [{n}]")
+        vq.insert(len([q for q in vq if q.startswith("⚠ ")]), f"⚠ {a}{_josa(a, '과', '와')} {b}{_josa(b, '을', '를')} 함께 먹어도 되나요? (식약처 금기 조합으로 등록되어 있다고 해요)")  # 금기 질문은 맨 앞(응급 질문처럼 우선)
     names = [ln.split(":")[0].lstrip("· ") for ln in lines]  # 어떤 약끼리인지 첫 화면에서 바로 보이게
     dup_names = []
     for d in dups:  # 같은 성분·같은 효능군: 공식 자료에 올라 있는 것만
@@ -419,13 +422,13 @@ def _answer_pairs(items: list[dict], pairs: list[dict], dups: list[dict] | None 
                 n = _cite(cites, f"같은 주성분 ({group})", f"허가정보 주성분에 같은 성분이 들어 있어요: {d['label']}", prefix="식약처 의약품 제품 허가정보 – ")
             else:
                 n = _cite(cites, f"같은 주성분 ({group})", "건강보험심사평가원 약가 정보에서 주성분코드가 같은 품목이에요.", prefix="건강보험심사평가원 약가 마스터 – ")
-            lines.append(f"· {group}: 같은 성분{lab}이 들어 있는 약으로 올라 있어요. 겹쳐 먹는 건 아닌지 약사에게 확인하세요. [{n}]")
+            lines.append(f"· {group}: 같은 성분{lab}이 들어 있는 약으로 등록되어 있어요. 중복해서 드시는 것은 아닌지 약사에게 확인하세요. [{n}]")
         else:
             n = _cite(cites, f"같은 효능군 ({group})", f"효능군: {d['label']}", prefix="식약처 고시 의약품 적정사용(DUR) 효능군 중복 정보 – ")
-            lines.append(f"· {group}: 같은 효능군({d['label']})으로 올라 있어요. 같은 계열 약을 함께 먹는 건 아닌지 약사에게 확인하세요. [{n}]")
+            lines.append(f"· {group}: 같은 효능군({d['label']})으로 등록되어 있어요. 같은 계열 약을 함께 먹는 건 아닌지 약사에게 확인하세요. [{n}]")
         why = f"같은 성분: {d['label']}" if d["kind"] == "INGREDIENT" and d.get("label") else ("같은 성분" if d["kind"] == "INGREDIENT" else f"같은 효능군: {d['label']}")
         dup_names.append(f"{group} ({why})")
-        vq.append(f"※ {group}: {why.replace(': ', '(') + ')' if ': ' in why else why}이라고 올라 있어요. 함께 먹어도 되는지, 겹쳐 먹는 건 아닌지 알려 주세요.")
+        vq.append(f"※ {group}: {why.replace(': ', '(') + ')' if ': ' in why else why}이라고 등록되어 있어요. 함께 먹어도 되는지, 중복해서 먹는 것은 아닌지 알려 주세요.")
     head, lv = [], []  # 첫 화면 줄과 줄마다의 단계: BAN(금기) / DUP(같은 성분·효능군), *_H는 그 제목 줄
 
     def put(title, level, items):
@@ -435,11 +438,11 @@ def _answer_pairs(items: list[dict], pairs: list[dict], dups: list[dict] | None 
             head.append(f"· {it}")
             lv.append(level)
     if names:
-        put("함께 먹으면 안 되는 조합이 있어요. 먹기 전에 꼭 약사에게 확인하세요.", "BAN", names)
+        put("함께 먹으면 안 되는 조합이 있어요. 드시기 전에 꼭 약사에게 확인하세요.", "BAN", names)
     else:
-        put("함께 먹으면 안 된다고 올라 있는 조합은 없어요. 안전하다는 뜻은 아니에요.", None, [])
+        put("함께 먹으면 안 된다고 등록된 조합은 없어요. 안전하다는 뜻은 아니에요.", None, [])
     if dup_names:
-        put("같은 성분이거나 같은 효능군으로 올라 있는 약이 있어요. 겹쳐 먹는 건 아닌지 약사에게 확인하세요.", "DUP", dup_names)
+        put("성분이나 효과가 같은 약이 있어요. 중복해서 드시는 것은 아닌지 약사에게 확인하세요.", "DUP", dup_names)
     res = _result("ANSWERED", "\n".join(lines), cites=cites, follow=follow, visit=vq + visit, headline="\n".join(head))
     res["headline_levels"] = lv
     return res

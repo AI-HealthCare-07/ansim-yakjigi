@@ -68,7 +68,7 @@ def start(method: str, phone: str | None = None) -> dict:
 def _get(verify_id: str) -> _Session:
     s = _STORE.get(verify_id)
     if s is None:
-        raise VerifyError("VERIFY_NOT_FOUND", "인증을 처음부터 다시 해 주세요.", 404)
+        raise VerifyError("VERIFY_NOT_FOUND", "처음부터 다시 인증해 주세요.", 404)
     if _now() - s.created > EXPIRE_SECONDS:
         _STORE.pop(verify_id, None)
         raise VerifyError("VERIFY_EXPIRED", "시간이 지났어요. 인증을 다시 시작해 주세요.", 410)
@@ -88,9 +88,9 @@ def confirm(verify_id: str, code: str | None = None, approve: bool | None = None
         s.attempts += 1
         if s.attempts >= MAX_ATTEMPTS:
             _STORE.pop(verify_id, None)
-            raise VerifyError("VERIFY_TOO_MANY", "여러 번 틀렸어요. 인증을 처음부터 다시 해 주세요.", 429)
+            raise VerifyError("VERIFY_TOO_MANY", "인증번호가 여러 번 맞지 않았어요. 처음부터 다시 인증해 주세요.", 429)
         left = MAX_ATTEMPTS - s.attempts
-        raise VerifyError("VERIFY_WRONG", f"확인되지 않았어요. {left}번 더 해 볼 수 있어요.")
+        raise VerifyError("VERIFY_WRONG", f"확인되지 않았어요. {left}번 더 입력하실 수 있어요.")
     s.verified = True
     return {"verified": True, "verify_token": verify_id, "demo": True}
 

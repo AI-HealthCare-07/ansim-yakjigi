@@ -12,7 +12,7 @@ from pydantic import BaseModel
 from tortoise import connections
 
 from app.dependencies.security import CurrentUserId
-from app.services import easy_words, retrieval
+from app.services import easy_words, hira_cases, retrieval
 AI_EASY_CODES = {"GEN-DROWSY", "GEN-SIDEEFF", "GEN-PREG"}
 from app.services.dup_check import load_dups
 from app.services.chat_builder import SUMMARY_AFTER, answer_emergency, answer_free, answer_pairs, answer_preset, build_summary, select_presets
@@ -99,7 +99,7 @@ async def _item_dict(conn, item_seq: str, item_name: str, timing_text, added: bo
     except Exception:  # noqa: BLE001
         preg_ban = False
     return {"item_seq": item_seq, "item_name": item_name, "timing_text": timing_text, "added": added, "preg_ban": preg_ban,
-            "anticancer": (bool(cls) and is_anticancer(cls[0]["class_no"], cls[0]["class_name"], fl.get("atc_code"))) or is_anticancer(None, None, fl.get("atc_code")),
+            "anticancer": (bool(cls) and is_anticancer(cls[0]["class_no"], cls[0]["class_name"], fl.get("atc_code"))) or is_anticancer(None, None, fl.get("atc_code")) or hira_cases.is_anticancer_seq(item_seq),
             "rare": fl.get("rare_drug_yn") == "Y",
             "approval": await approval_cats(conn, item_name),
             "easy_use": (easy[0]["use_method_qesitm"] or "").strip() if easy else "",

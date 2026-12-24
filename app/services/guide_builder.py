@@ -41,17 +41,17 @@ UNAVAILABLE = "확인할 수 없어요"
 # 고정 문구: docs/wireframe_5screens_초안.md 9-2 (약사 확인 대상)
 EMERGENCY_NOTICE = "숨쉬기 힘들거나 얼굴·입술·목이 붓거나 온몸에 두드러기가 나면 바로 119에 전화하거나 가까운 응급실로 가세요."
 DISCLAIMER = ("이 내용은 식약처·건강보험심사평가원 자료를 그대로 모아 보여 드리는 참고 정보예요. 진단이나 처방을 대신하지 않으며, "
-              "약을 끊거나 양을 바꾸는 일은 반드시 의사·약사와 상의하세요.")
-SERVICE_SCOPE = "복약이는 올려 주신 처방의 약만 살펴봐요. 다른 약은 병원·약국에서 함께 확인해 주세요. 진단이나 처방, 약사의 복약지도를 대신하지 않아요."
-OFF_LABEL_NOTE = "처방 이유가 궁금하면 의사·약사에게 물어보세요. 임의로 끊지 마세요."
+              "복용을 중단하거나 양을 바꾸기 전에 반드시 의사·약사와 상의하세요.")
+SERVICE_SCOPE = "복약이는 올려 주신 처방의 약만 확인해요. 다른 약은 병원·약국에서 함께 확인해 주세요. 진단이나 처방, 약사의 복약지도를 대신하지 않아요."
+OFF_LABEL_NOTE = "처방받은 이유가 궁금하면 의사·약사에게 물어보세요. 확인은 하시되, 임의로 복용을 중단하지 마세요."
 CHECK_SCOPE_NOTES = [
-    "올려 주신 처방의 약끼리만 확인했어요. 다른 병원 약이나 사서 드시는 약이 있으면 약사에게 함께 보여주세요.",
-    "영양제·건강기능식품은 식약처 금기·주의 정보에 없어서 여기서 살펴볼 수 없어요.",
+    "올려 주신 처방의 약끼리만 확인했어요. 다른 병원 약이나 사서 드시는 약이 있으면 약사에게 함께 보여 주세요.",
+    "영양제와 건강기능식품은 식약처 자료에 없어 확인하지 못했어요.",
 ]
-NO_ALERT = "올려 주신 약끼리는 식약처 금기·주의 정보에서 확인된 항목이 없어요. 함께 먹어도 안전하다는 뜻은 아니에요."
+NO_ALERT = "올려 주신 약 중에는 함께 먹으면 안 된다고 식약처에 등록된 조합이 없어요. 다만 함께 먹어도 안전하다는 뜻은 아니에요."
 OTHER_MEDS_QUESTION = {"text": "다른 병원 약이나 사서 드시는 약·영양제가 있나요?",
                        "choices": [{"value": "yes", "label": "있어요"}, {"value": "no", "label": "없어요"}, {"value": "later", "label": "다음에"}],
-                       "note": "답은 저장하지 않고, 아래 질문을 만드는 데만 써요."}
+                       "note": "답은 저장하지 않고, 물어볼 내용을 정리하는 데만 써요."}
 NO_WARNING = "공식 주의 문구 없음 (복용 후 몸 상태를 확인하세요)"
 # 허가 정보 6유형 표시 순서·이름(와이어프레임 화면 3: 임신·수유·고령자가 맨 위)
 TYPE_LABELS = {
@@ -89,8 +89,8 @@ def clean_dur_text(t: str | None) -> str | None:
 
 
 ANTICANCER_NOTE = ("항암제는 허가 범위나 함께 쓰는 약의 조합(병용 요법)에 따라 승인 절차가 따로 있을 수 있어요. "
-                   "이 서비스는 승인과 설명·동의를 받았는지 확인하지 못해요. "
-                   "'함께 먹으면 안 되는 조합이 없다'는 결과가 병용해도 된다는 뜻은 아니니, 담당 의사·약사에게 확인하세요. 임의로 끊지 마세요.")  # 약사 확인 대상. 급여·비용 문구는 쓰지 않는다(12/15 결정)
+                   "이 서비스는 필요한 승인과 동의 절차를 마쳤는지 확인하지 못해요. "
+                   "'함께 먹으면 안 되는 조합이 없다'는 결과가 병용해도 된다는 뜻은 아니니, 담당 의사·약사에게 확인하세요. 확인은 하시되, 임의로 복용을 중단하지 마세요.")  # 약사 확인 대상. 급여·비용 문구는 쓰지 않는다(12/15 결정)
 
 
 RARE_NOTE = ("희귀의약품으로 지정된 약이에요. 사용·건강보험 적용 기준이 일반 약과 다를 수 있고, 함께 쓰는 약에 따로 확인할 것이 있을 수 있어요. "
@@ -113,7 +113,7 @@ def is_anticancer(class_no, class_name, atc_code=None) -> bool:
                 or str(atc_code or "").upper().startswith(ANTICANCER_ATC))
 
 
-DUR_NO_TEXT = "식약처 고시에 올라 있는 항목이에요. 구체적인 내용은 약사에게 확인해 주세요."  # 약사 확인 대상
+DUR_NO_TEXT = "식약처 고시에 있는 항목이에요. 구체적인 내용은 약사에게 확인해 주세요."  # 약사 확인 대상
 
 
 def permit_paragraphs(xml_text: str | None, include_titles: bool = False) -> list[str]:
@@ -234,8 +234,8 @@ def assemble_guide(items: list[dict], pairs: list[dict], skipped: list[dict] | N
             "no_warnings_note": None if has_warn else UNAVAILABLE,
             "dur_items": dur,
             "dur_no_text_note": DUR_NO_TEXT if any(not d["text"] and not d["remark"] for d in dur) else None,
-            "dur_note": ("이 약에 이어진 금기·주의 정보가 없어요. 안전하다는 뜻은 아니에요." if not dur else None),
-            "status": it.get("status"), "added": bool(it.get("added")), "ingredient_match": bool(it.get("ingredient_match")), "anticancer": bool(it.get("anticancer")), "rare": bool(it.get("rare")),
+            "dur_note": ("이 약은 식약처에 등록된 금기·주의 정보가 없어요. 다만 안전하다는 뜻은 아니에요." if not dur else None),
+            "status": it.get("status"), "added": bool(it.get("added")), "ingredient_match": bool(it.get("ingredient_match")), "anticancer": bool(it.get("anticancer")), "rare": bool(it.get("rare")), "severe": bool(it.get("severe")),
             "approval": list(it.get("approval") or []),
         })
     emergency = []  # 허가 원문 중 '중지하고 상의' 류 문장을 맨 위 응급 카드에 원문 그대로(짧게: 약마다 1건, 전체 3건)
@@ -266,14 +266,14 @@ def assemble_guide(items: list[dict], pairs: list[dict], skipped: list[dict] | N
     ask = []
     for p in out_pairs:
         ask.append({"question": f"{p['drug_a']}{_josa(p['drug_a'], '과', '와')} {p['drug_b']}{_josa(p['drug_b'], '을', '를')} 함께 먹어도 되나요?",
-                    "reason": "식약처 금기·주의 정보에 함께 먹으면 안 되는 조합으로 올라 있어요.", "level": "BAN"})
+                    "reason": "식약처에 함께 먹으면 안 되는 조합으로 등록되어 있어요.", "level": "BAN"})
     out_dups = []
     for d in dups or []:  # 같은 성분·같은 효능군: 공식 자료에 올라 있는 것만(dup_check)
         if d.get("kind") == "SAMEDRUG":  # 같은 약이 서로 다른 서류(또는 직접 추가)에 또 올라 있음 = 중복 처방 확인(하나로 합치지 않는다)
             n1 = PAREN_RE_G.sub("", name_of.get(d["seqs"][0], "")).strip()
             if n1:
-                out_dups.append({"drugs": [n1], "text": "같은 약이 서로 다른 서류(또는 직접 추가)에 또 올라 있어요. 같은 처방의 서류인지 확인하지 못해서 중복 처방일 수 있다고 표시했어요.", "source": "올려 주신 서류"})
-                ask.append({"question": f"{n1}{_josa(n1, '이', '가')} 서로 다른 처방에 함께 올라 있어요. 같은 약이 중복 처방된 것은 아닌지 의사·약사에게 확인해 주세요.",
+                out_dups.append({"drugs": [n1], "text": "같은 약이 다른 서류에도 있거나 직접 추가되어 있어요. 같은 처방인지 확인하지 못해 중복 처방일 수 있다고 표시했어요.", "source": "올려 주신 서류"})
+                ask.append({"question": f"{n1}{_josa(n1, '이', '가')} 서로 다른 처방에 함께 들어 있어요. 중복 처방은 아닌지 의사·약사에게 확인해 주세요.",
                             "reason": "올려 주신 서류에서 같은 약이 두 번 확인됐어요.", "level": "DUP"})
             continue
         nm = [PAREN_RE_G.sub("", name_of[q]).strip() for q in d["seqs"] if q in name_of]
@@ -282,22 +282,22 @@ def assemble_guide(items: list[dict], pairs: list[dict], skipped: list[dict] | N
         group = " + ".join(nm)
         why = (f"같은 성분({d['label']})" if d.get("label") else "같은 주성분") if d["kind"] == "INGREDIENT" else f"같은 효능군({d['label']})"
         src = ("식약처 의약품 제품 허가정보" if d.get("source") == "MFDS" else "건강보험심사평가원 약가 정보") if d["kind"] == "INGREDIENT" else "식약처 DUR 효능군 중복 정보"
-        out_dups.append({"drugs": nm, "text": f"{why}으로 올라 있어요.", "source": src})
-        ask.append({"question": f"{group}: {why}이라고 올라 있어요. 함께 먹어도 되는지, 겹쳐 먹는 건 아닌지 알려 주세요.",
-                    "reason": f"{src}에 올라 있는 항목이에요.", "level": "DUP"})
+        out_dups.append({"drugs": nm, "text": f"{why}으로 등록되어 있어요.", "source": src})
+        ask.append({"question": f"{group}: {why}이라고 등록되어 있어요. 함께 먹어도 되는지, 중복해서 먹는 것은 아닌지 알려 주세요.",
+                    "reason": f"{src}에 등록된 항목이에요.", "level": "DUP"})
     for sk in skipped or []:
         ask.append({"question": f"{sk['drug_name']}은 어떤 약인가요?", "reason": sk["reason"] + "."
                     if not sk["reason"].endswith(("요", ".")) else sk["reason"]})
-    has_dx, cover, dx_names = (tuple(approval_dx) + (None,))[:3] if approval_dx else (False, {}, None)  # 병명 정보가 없으면 '병명 확인 못함' 단계로 안내
-    apr = approval_status.build(out_items, has_dx, cover, dx_names)
+    has_dx, cover, dx_names, regimen, general = (tuple(approval_dx) + (None, None, None))[:5] if approval_dx else (False, {}, None, None, None)  # 병명 정보가 없으면 '병명 확인 못함' 단계로 안내
+    apr = approval_status.build(out_items, has_dx, cover, dx_names, regimen, general)
     for k, a_ in enumerate(apr["ask"]):
         ask.insert(k, a_)
     ask.append({"question": "처방받은 이유와 먹는 기간을 알려 주세요.",
-                "reason": "처방 이유·끊기·양 조절은 의사·약사가 판단할 내용이에요."})
+                "reason": "처방 이유와 복용 기간은 의사·약사가 알려 줄 수 있어요."})
     if other_meds != "no":
         ask.append({"question": "지금 먹는 다른 약이나 영양제와 함께 먹어도 되나요?",
                     "reason": ("다른 약이나 영양제를 드시고 있다고 하셨어요. " if other_meds == "yes" else "")
-                              + "처방에 없는 약은 여기서 알 수 없고, 영양제는 식약처 자료에 없어 살펴볼 수 없어요."})
+                              + "처방에 없는 약과 영양제는 이 서비스에서 확인하지 못해요."})
     ask.sort(key=lambda a: {"BAN": 0, "DUP": 1, "APR": 2}.get(a.get("level"), 3))  # 금기 → 중복 → 승인 확인 → 나머지
     return {
         "approval_notes": apr["notes"], "approval_banner": apr["banner"], "approval_alert_names": apr["alert_names"], "anticancer_note": None, "rare_note": None,
@@ -306,7 +306,7 @@ def assemble_guide(items: list[dict], pairs: list[dict], skipped: list[dict] | N
         "off_label_note": OFF_LABEL_NOTE, "check_scope_notes": CHECK_SCOPE_NOTES,
         "emergency_items": emergency, "other_meds_question": OTHER_MEDS_QUESTION,
         "items": out_items, "pairs": out_pairs, "dup_groups": out_dups, "skipped": skipped or [],
-        "pairs_note": None if out_pairs else ("함께 먹으면 안 된다고 올라 있는 조합은 없어요. 안전하다는 뜻은 아니에요." if out_dups else NO_ALERT),
+        "pairs_note": None if out_pairs else ("함께 먹으면 안 된다고 등록된 조합은 없어요. 다만 안전하다는 뜻은 아니에요." if out_dups else NO_ALERT),
         "ask_professional": ask,
         "citations": cites.items,
     }
