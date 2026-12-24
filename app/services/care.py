@@ -91,11 +91,11 @@ def validate_link(req: LinkRequest, today: date | None = None) -> dict:
     today = today or _today()
     t = req.link_type
     if t not in ("CHILD", "WARD", "ASSIST"):
-        raise CareError("CARE_TYPE", "등록 유형을 골라 주세요.")
+        raise CareError("CARE_TYPE", "등록 유형을 선택해 주세요.")
     if not req.attest:
         raise CareError("CARE_ATTEST", "자격 확인에 체크해 주세요.")
     if req.gender not in ("M", "F", "OTHER"):
-        raise CareError("CARE_GENDER", "성별을 골라 주세요.")
+        raise CareError("CARE_GENDER", "성별을 선택해 주세요.")
     if req.birth_date > today:
         raise CareError("CARE_BIRTH", "생년월일을 확인해 주세요.")
     age = age_on(req.birth_date, today)
@@ -108,14 +108,14 @@ def validate_link(req: LinkRequest, today: date | None = None) -> dict:
 
     if t == "CHILD":
         if req.relation not in CHILD_RELATIONS:
-            raise CareError("CARE_RELATION", "관계를 골라 주세요.")
+            raise CareError("CARE_RELATION", "관계를 선택해 주세요.")
         if age >= 14:
             raise CareError("CARE_CHILD_AGE", "만 14세 이상은 본인이 직접 가입하고, 가족은 '함께 보기'로 연결해 주세요.")
         if not req.phone_auth_demo:
             raise CareError("CARE_AUTH", "보호자 본인인증을 먼저 해 주세요.")
     elif t == "WARD":
         if req.relation not in WARD_RELATIONS:
-            raise CareError("CARE_RELATION", "후견 종류를 골라 주세요.")
+            raise CareError("CARE_RELATION", "후견 종류를 선택해 주세요.")
         if age < 19:
             raise CareError("CARE_WARD_AGE", "미성년자는 '자녀 등록'으로 등록해 주세요.")
         if not req.health_scope_attest:
@@ -128,7 +128,7 @@ def validate_link(req: LinkRequest, today: date | None = None) -> dict:
             out["expires_at"] = _day_start(req.guardianship_end)
     else:  # ASSIST
         if req.relation not in ASSIST_RELATIONS:
-            raise CareError("CARE_RELATION", "관계를 골라 주세요.")
+            raise CareError("CARE_RELATION", "관계를 선택해 주세요.")
         if age < 14:
             raise CareError("CARE_ASSIST_AGE", "만 14세 미만은 '자녀 등록'으로 등록해 주세요.")
         sig = (req.signature_path or "").strip()
@@ -139,7 +139,7 @@ def validate_link(req: LinkRequest, today: date | None = None) -> dict:
         out["expires_at"] = _day_start(today + timedelta(days=EXPIRE_DAYS["ASSIST"]))
         if req.facility_name or req.facility_phone:
             if req.facility_type not in FACILITY_TYPES:
-                raise CareError("CARE_FACILITY", "단골 기관 종류를 골라 주세요.")
+                raise CareError("CARE_FACILITY", "단골 기관 종류를 선택해 주세요.")
             fname = (req.facility_name or "").strip()[:40]
             if not fname:
                 raise CareError("CARE_FACILITY", "단골 기관 이름을 적어 주세요.")
@@ -154,7 +154,7 @@ def validate_link(req: LinkRequest, today: date | None = None) -> dict:
                 raise CareError("CARE_NOTIFY_PHONE", "알림 받을 가족의 휴대전화번호를 확인해 주세요.")
     out["relation"] = req.relation
     if not name:  # 12/21: 대리인과 기록 주인이 헷갈리지 않게 이름을 꼭 받는다
-        raise CareError("CARE_NAME", "이분의 이름을 넣어 주세요.")
+        raise CareError("CARE_NAME", "이분의 이름을 입력해 주세요.")
     return out
 
 
@@ -165,7 +165,7 @@ def validate_subject_update(link_type: str, birth_date: date, gender: str, name:
     if link_type not in ("CHILD", "WARD", "ASSIST"):
         raise CareError("CARE_UPDATE_TYPE", "함께 보기로 연결된 분의 정보는 그분 본인 계정에서 고쳐야 해요.", 403)
     if gender not in ("M", "F", "OTHER"):
-        raise CareError("CARE_GENDER", "성별을 골라 주세요.")
+        raise CareError("CARE_GENDER", "성별을 선택해 주세요.")
     if birth_date > today:
         raise CareError("CARE_BIRTH", "생년월일을 확인해 주세요.")
     age = age_on(birth_date, today)
@@ -177,7 +177,7 @@ def validate_subject_update(link_type: str, birth_date: date, gender: str, name:
         raise CareError("CARE_ASSIST_AGE", "고친 생년월일로는 만 14세 미만이에요. '자녀 등록'으로 다시 등록해 주세요.")
     nm = (name or "").strip()[:20]
     if not nm:
-        raise CareError("CARE_NAME", "이분의 이름을 넣어 주세요.")
+        raise CareError("CARE_NAME", "이분의 이름을 입력해 주세요.")
     return {"birth_year": birth_date.year, "gender": gender, "name": nm}
 
 
@@ -261,7 +261,7 @@ async def create_managed_link(manager_id: int, req: LinkRequest, user_agent: str
 async def create_share_code(subject_id: int, scope: str) -> dict:
     """본인 계정에서 함께 보기 번호를 만든다(10분). 이전에 만든 쓰지 않은 번호는 폐기한다."""
     if scope not in ("GUIDE_READ", "SCHEDULE_READ"):
-        raise CareError("CARE_SCOPE", "보여 줄 범위를 골라 주세요.")
+        raise CareError("CARE_SCOPE", "보여 줄 범위를 선택해 주세요.")
     code = new_code()
     from tortoise.transactions import in_transaction
     async with in_transaction() as tx:
@@ -283,7 +283,7 @@ async def accept_share_code(manager_id: int, subject_login: str, code: str, rela
     login = (subject_login or "").strip()
     code = re.sub(r"[^0-9]", "", code or "")
     if len(code) != 6:
-        raise CareError("CARE_CODE", "함께 보기 번호 6자리를 넣어 주세요.")
+        raise CareError("CARE_CODE", "함께 보기 번호 6자리를 입력해 주세요.")
     relation = (relation or "").strip()[:20] or "가족"
     from tortoise.transactions import in_transaction
     wrong = None

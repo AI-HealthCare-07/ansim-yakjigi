@@ -107,7 +107,7 @@ def test_항암제_구분과_안내():
     g = assemble_guide([it], [], [], None)
     # 병명 정보가 없으면 '병명 확인 못함' 단계로 승인·동의 확인을 안내한다(급여·비용 문구는 없다)
     assert g["approval_notes"][0]["category"] == "CONFIRM_NODX" and g["approval_banner"]
-    assert "승인과 설명·동의" in g["ask_professional"][0]["question"]
+    assert "승인과 동의 절차" in g["ask_professional"][0]["question"]
     assert "본인부담" not in str(g["approval_notes"]) + str(g["ask_professional"])
     it["anticancer"] = False
     g2 = assemble_guide([it], [], [], None)

@@ -128,7 +128,7 @@ GUIDE_SYSTEM = """당신은 약 안내문을 아주 쉬운 말로 옮기는 도�
 GUIDE_MAX = {"use": 60, "how": 80, "caution": 90}
 GUIDE_TIMEOUT_S = 14.0
 NO_HOW = "처방전과 약사 안내를 따르세요."
-NO_CAUTION = "허가 문서에서 찾은 주의 문구가 없어요. 몸이 이상하면 약사에게 물어보세요."
+NO_CAUTION = "허가 문서에서 찾은 주의 문구가 없어요. 불편한 증상이 있으면 약사에게 문의해 주세요."
 
 
 def validate_guide(text: str, drugs: list[dict]) -> dict[int, dict]:

@@ -44,5 +44,5 @@ def test_placement():
     html = _src("app/static/review.html")
     for scr in ("GUIDE", "SCHEDULE", "CHAT"):
         assert f'repLink("{scr}")' in html               # 화면 아래 작은 링크(의약품 정보 오류만)
-    assert "내 정보·고객센터 ▾" in html and 'onclick="repMenu()"' in html  # 서비스 불편은 계정 메뉴 안에서만
+    assert 'aria-label="내 정보와 고객센터 열기"' in html and "고객센터</div>" in html and 'onclick="repMenu()"' in html  # 서비스 불편은 계정 메뉴 안에서만
     assert "국내이상사례보고(일반인)" in html and "1644-6223" in html
