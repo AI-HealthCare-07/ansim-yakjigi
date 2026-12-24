@@ -34,6 +34,7 @@ SELECT warning_type, sentence, life_flags, is_emergency
 """
 SQL_UD = "SELECT ud_doc_data AS ud, ee_doc_data AS ee FROM medicine_permit_detail WHERE item_seq = $1"
 SQL_PAIRS = "SELECT * FROM fn_dur_pairs_for_items($1::text[])"
+SQL_DUR_TYPES = "SELECT DISTINCT dur_type FROM fn_dur_items_for_medicine($1::text)"
 
 
 SQL_SKIPPED = """
@@ -93,7 +94,11 @@ async def _item_dict(conn, item_seq: str, item_name: str, timing_text, added: bo
     except Exception:  # noqa: BLE001
         fl = []
     fl = fl[0] if fl else {}
-    return {"item_seq": item_seq, "item_name": item_name, "timing_text": timing_text, "added": added,
+    try:  # 12/23: 임신 질문의 답 첫 줄에 식약처 임부 금기 여부를 먼저 알린다(가상 이용자 시험 P02)
+        preg_ban = any(r["dur_type"] == "임부금기" for r in await conn.execute_query_dict(SQL_DUR_TYPES, [item_seq]))
+    except Exception:  # noqa: BLE001
+        preg_ban = False
+    return {"item_seq": item_seq, "item_name": item_name, "timing_text": timing_text, "added": added, "preg_ban": preg_ban,
             "anticancer": (bool(cls) and is_anticancer(cls[0]["class_no"], cls[0]["class_name"], fl.get("atc_code"))) or is_anticancer(None, None, fl.get("atc_code")),
             "rare": fl.get("rare_drug_yn") == "Y",
             "approval": await approval_cats(conn, item_name),
@@ -193,7 +198,13 @@ async def post_message(uid: CurrentUserId, session_id: uuid.UUID, body: MessageI
         elif route_topic(question):  # 버튼 질문과 같은 뜻이면 같은 원문 답으로 연결
             ans = await _answer(conn, route_topic(question), items)
         else:
-            ans = answer_free(await asyncio.to_thread(retrieval.rank, question, retrieval.build_passages(items)))
+            try:  # 문장 찾기 모델을 못 불러와도 500 대신 '확인할 수 없어요'로 답한다(12/23 시험 Q20·R22·R29)
+                hits = await asyncio.to_thread(retrieval.rank, question, retrieval.build_passages(items))
+            except Exception:  # noqa: BLE001
+                import logging
+                logging.getLogger("uvicorn.error").exception("직접 질문 문장 찾기 실패")
+                hits = []
+            ans = answer_free(hits)
         if ans["safety_label"] != "EMERGENCY" and route_topic(question) not in ("GEN-HOWTO", "GEN-EFFICACY"):
             # 직접 입력한 질문은 (사용법·효능 같은 단순 질문을 뺀) 모두 약사·의사에게 물어볼 질문 모음에 그대로 담는다
             mine = f"「{question.strip().rstrip('?？.。 ')}」에 대해 알려 주세요."

@@ -115,6 +115,16 @@ def _dx_list(v) -> list[dict]:
     return [d for d in (v or []) if isinstance(d, dict)][:30]
 
 
+def _dx_label(dxs: list[dict]) -> list[str]:
+    """서류 병명을 화면에 보일 글자로: 'C34.9 상세불명의 기관지 또는 폐의 악성 신생물'."""
+    out = []
+    for d in dxs:
+        s = " ".join(x for x in (d.get("kcd_code"), d.get("name") or d.get("kcd_name")) if x)
+        if s and s not in out:
+            out.append(s)
+    return out
+
+
 def dx_cover(items: list[dict], dxs: list[dict]) -> dict[str, bool]:
     """승인 절차 약마다, 서류 병명 중 하나라도 허가 효능·효과 글에 적혀 있으면 True(글자 찾기, 적합 판단 아님)."""
     from app.services.approval_status import is_flagged
@@ -171,7 +181,7 @@ async def _build_guide(uid: int, document_id: uuid.UUID, other_meds: str | None,
         pairs = await conn.execute_query_dict(SQL_PAIRS, [seqs])
     dxs = _dx_list(doc[0].get("diagnoses")) + [d for d in (extra_dx or [])[:20] if isinstance(d, dict)]
     dups = (await load_dups(conn, seqs)) + [{"kind": "SAMEDRUG", "seqs": [q], "label": None} for q in same_rx]
-    out = {"document_id": str(document_id), **assemble_guide(items, pairs, skipped, other_meds if other_meds in ("yes", "no", "later") else None, dups, approval_dx=(bool(dxs), dx_cover(items, dxs)))}
+    out = {"document_id": str(document_id), **assemble_guide(items, pairs, skipped, other_meds if other_meds in ("yes", "no", "later") else None, dups, approval_dx=(bool(dxs), dx_cover(items, dxs), _dx_label(dxs)))}
     # 회원 성별이 남성(M)으로 등록돼 있으면 임부 금기 항목은 지우지 않고 회색(muted)으로 표시한다. 성별이 비어 있거나 여성이면 그대로 둔다.
     try:
         u = await conn.execute_query_dict("SELECT gender, birth_year FROM users WHERE user_id = $1", [uid])

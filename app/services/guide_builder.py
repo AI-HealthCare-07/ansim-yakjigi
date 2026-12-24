@@ -100,10 +100,17 @@ RARE_NOTE = ("희귀의약품으로 지정된 약이에요. 사용·건강보험
 from app.services import approval_status  # noqa: E402
 
 
+# 항암 승인 절차를 밟는 약은 모두 항암제로 본다(12/23 사용자 지적: 호르몬 항암제도 항암 승인 대상).
+# ATC L01 항악성종양제, L02 내분비 항암제(타목시펜·레트로졸·아비라테론·엔잘루타마이드 등),
+# L04AX02·04·06 탈리도마이드·레날리도마이드·포말리도마이드(다발골수종 등 항암요법)
+ANTICANCER_ATC = ("L01", "L02", "L04AX02", "L04AX04", "L04AX06")
+
+
 def is_anticancer(class_no, class_name, atc_code=None) -> bool:
-    """의약품 분류번호가 042x(항악성종양제·종양치료제; DB에는 '04210'처럼 앞에 0이 붙어 있다)이거나 분류명에 '종양'이 들어 있으면 항암제로 본다."""
+    """의약품 분류번호가 042x(항악성종양제·종양치료제; DB에는 '04210'처럼 앞에 0이 붙어 있다)이거나 분류명에 '종양'이 들어 있거나,
+    ATC 코드가 항암 승인 대상(ANTICANCER_ATC)이면 항암제로 본다."""
     return bool(re.match(r"0?42", str(class_no or "").strip()) or "종양" in str(class_name or "")
-                or str(atc_code or "").upper().startswith("L01"))  # ATC L01 = 항악성종양제
+                or str(atc_code or "").upper().startswith(ANTICANCER_ATC))
 
 
 DUR_NO_TEXT = "식약처 고시에 올라 있는 항목이에요. 구체적인 내용은 약사에게 확인해 주세요."  # 약사 확인 대상
@@ -172,7 +179,7 @@ def _fmt_date(s) -> str | None:
 
 def assemble_guide(items: list[dict], pairs: list[dict], skipped: list[dict] | None = None,
                    other_meds: str | None = None, dups: list[dict] | None = None,
-                   approval_dx: tuple[bool, dict] | None = None) -> dict:
+                   approval_dx: tuple | None = None) -> dict:
     """items: [{item_id, drug_name, item_seq, item_name, entp_name, ee, ud, storage, change_date,
                 warnings:[{warning_type, article_title, sentence, is_emergency, life_flags}],
                 dur_items:[{dur_type, prohbt_content, remark, notification_date}], status:{...}|None}]
@@ -281,8 +288,8 @@ def assemble_guide(items: list[dict], pairs: list[dict], skipped: list[dict] | N
     for sk in skipped or []:
         ask.append({"question": f"{sk['drug_name']}은 어떤 약인가요?", "reason": sk["reason"] + "."
                     if not sk["reason"].endswith(("요", ".")) else sk["reason"]})
-    has_dx, cover = approval_dx if approval_dx else (False, {})  # 병명 정보가 없으면 '병명 확인 못함' 단계로 안내
-    apr = approval_status.build(out_items, has_dx, cover)
+    has_dx, cover, dx_names = (tuple(approval_dx) + (None,))[:3] if approval_dx else (False, {}, None)  # 병명 정보가 없으면 '병명 확인 못함' 단계로 안내
+    apr = approval_status.build(out_items, has_dx, cover, dx_names)
     for k, a_ in enumerate(apr["ask"]):
         ask.insert(k, a_)
     ask.append({"question": "처방받은 이유와 먹는 기간을 알려 주세요.",
