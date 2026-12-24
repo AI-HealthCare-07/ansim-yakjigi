@@ -1,0 +1,59 @@
+"""술 문구 찾기(12/24): 항목 제목과 관계없이 주의사항 전체에서 찾고, '수술'·첨가제·소독 솜은 술로 보지 않는다."""
+
+from app.services import alcohol_notes as A
+from app.services.chat_builder import answer_preset
+from app.services.chat_safety import route_topic
+
+
+def _nb(*articles):
+    body = "".join(
+        f'<ARTICLE title="{t}">' + "".join(f"<PARAGRAPH><![CDATA[{p}]]></PARAGRAPH>" for p in ps) + "</ARTICLE>" for t, ps in articles
+    )
+    return f"<DOC><SECTION>{body}</SECTION></DOC>"
+
+
+CELEBREX = _nb(
+    ("1. 경고", ["1) 매일 세잔 이상 정기적으로 술을 마시는 사람이 이 약을 복용해야 할 경우 반드시 의사 또는 약사와 상의해야 한다."]),
+    ("5. 일반적 주의", ["외과수술을 받는 경우 주의한다."]),
+)
+ZYRTEC = _nb(("3. 이 약을 복용하는 동안 다음의 행위를 하지 말 것", ["1) 다른 항히스타민제와 마찬가지로 과량의 알코올과 함께 투여하지 않는다."]))
+
+
+def test_finds_alcohol_text_in_any_article():
+    a = A.summary(CELEBREX)
+    assert a["kind"] == "CAUTION" and len(a["sentences"]) == 1 and "세잔 이상" in a["sentences"][0]
+    z = A.summary(ZYRTEC)
+    assert z["kind"] == "AVOID" and z["head"].startswith("술은 피하세요")
+    assert A.summary(_nb(("3. 하지 말 것", ["3) 이 약을 복용할 때에는 음주를 하지 않는다."])))["kind"] == "AVOID"
+
+
+def test_surgery_and_additives_are_not_drinking():
+    for t in ("외과수술을 받는 경우 주의한다", "입술이 부을 수 있다", "벤질알코올을 함유하므로 투여하지 않는다", "알코올 솜으로 닦는다",
+              "다음주기 투여를 계속해서는 안 된다", "알코올성 간질환 환자", "비알코올성 지방간"):
+        assert not A.is_drink(t), t
+
+
+def test_no_text_never_means_it_is_safe():
+    none = A.summary(_nb(("1. 이상반응", ["발진이 나타날 수 있다."])))
+    assert none["kind"] is None and "안전하다는 뜻은 아니에요" in none["head"] and none["sentences"] == []
+    neutral = A.summary(_nb(("4. 상호작용", ["이 약의 흡수는 알콜 또는 음식에 의해 영향을 받지 않는다."])))
+    assert neutral["kind"] == "NEUTRAL" and "안전하다는 뜻은 아니에요" in neutral["head"]
+
+
+def test_broken_xml_falls_back_to_saved_sentences():
+    a = A.summary("<DOC><음주", [{"sentence": "복용 중 음주를 피할 것"}])
+    assert a["kind"] == "AVOID" and a["sentences"] == ["복용 중 음주를 피할 것"]
+
+
+def test_chat_answer_uses_original_sentences():
+    items = [{"item_name": "쎄레브렉스", "ud": [], "warnings": [], "alcohol": A.summary(CELEBREX)}, {"item_name": "지르텍", "ud": [], "warnings": [], "alcohol": A.summary(ZYRTEC)},
+             {"item_name": "무코스타", "ud": [], "warnings": [], "alcohol": A.summary(None)}]
+    r = answer_preset("GEN-ALCOHOL", items)
+    assert "세잔 이상" in r["content"] and "과량의 알코올" in r["content"] and len(r["citations"]) == 2
+    assert "지르텍: 술은 피하세요" in r["headline"] and "무코스타: 허가 문서에서 술에 관한 문구를 찾지 못했어요" in r["headline"]
+    assert len(r["visit_questions"]) == 1 and r["visit_questions"][0].startswith("무코스타")
+
+
+def test_surgery_question_is_not_routed_to_alcohol():
+    assert route_topic("술을 마셔도 되나요?") == "GEN-ALCOHOL" and route_topic("낮술 한잔 괜찮아요?") == "GEN-ALCOHOL"
+    assert route_topic("수술 전에 끊어야 하나요") != "GEN-ALCOHOL"

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 
+from app.services import alcohol_notes
 from app.services.guide_builder import DISCLAIMER
 from app.services.schedule_builder import meal_sentences
 
@@ -323,16 +324,9 @@ def meal_decision(it: dict) -> tuple[str, list[str], list[str]]:
 
 
 def alcohol_decision(it: dict) -> tuple[str, list[str]]:
-    name = it["item_name"]
-    sents = list(dict.fromkeys(
-        w["sentence"] for w in it.get("warnings") or []
-        if "ALCOHOL" in (w.get("life_flags") or []) and len(w["sentence"]) <= MAX_SENTENCE_LEN and not MARKUP_RE.search(w["sentence"])))
-    sents = sorted(sents, key=len)[:MAX_SENTENCES_PER_ITEM]
-    if not sents:
-        return f"{name}: 허가 문서에서 술에 관한 문구를 찾지 못했어요. {ASK_PHARM}", []
-    if any(AVOID_RE.search(x) for x in sents):
-        return f"{name}: 술은 피하세요. 허가 문서에 피하라고 나와 있어요.", sents
-    return f"{name}: 술에 관한 주의 문구가 있어요. 마시기 전에 약사에게 확인하세요.", sents
+    """12/24: 허가 문서의 주의사항 전체(경고·금기·신중 투여·상호작용 포함)에서 술에 관한 원문을 찾는다."""
+    a = it.get("alcohol") or alcohol_notes.summary(None, it.get("warnings"), MAX_SENTENCES_PER_ITEM)
+    return f"{it['item_name']}: {a['head']}", list(a["sentences"])
 
 
 def answer_decision(code: str, items: list[dict]) -> dict:

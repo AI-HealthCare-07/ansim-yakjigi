@@ -12,7 +12,7 @@ from pydantic import BaseModel
 from tortoise import connections
 
 from app.dependencies.security import CurrentUserId
-from app.services import easy_words, hira_cases, retrieval
+from app.services import alcohol_notes, easy_words, hira_cases, retrieval
 AI_EASY_CODES = {"GEN-DROWSY", "GEN-SIDEEFF", "GEN-PREG"}
 from app.services.dup_check import load_dups
 from app.services.chat_builder import SUMMARY_AFTER, answer_emergency, answer_free, answer_pairs, answer_preset, build_summary, select_presets
@@ -33,6 +33,7 @@ SELECT warning_type, sentence, life_flags, is_emergency
   FROM drug_warnings WHERE item_seq = $1::item_seq_t ORDER BY article_seq, sentence_seq
 """
 SQL_UD = "SELECT ud_doc_data AS ud, ee_doc_data AS ee FROM medicine_permit_detail WHERE item_seq = $1"
+SQL_NB = "SELECT nb_doc_data AS nb FROM medicine_permit_detail WHERE item_seq = $1"
 SQL_PAIRS = "SELECT * FROM fn_dur_pairs_for_items($1::text[])"
 SQL_DUR_TYPES = "SELECT DISTINCT dur_type FROM fn_dur_items_for_medicine($1::text)"
 
@@ -94,6 +95,11 @@ async def _item_dict(conn, item_seq: str, item_name: str, timing_text, added: bo
     except Exception:  # noqa: BLE001
         fl = []
     fl = fl[0] if fl else {}
+    warnings = await conn.execute_query_dict(SQL_WARN, [item_seq])
+    try:  # 12/24: 술 문구는 주의사항 원본 전체에서 찾는다. 원본이 없으면 나눠 저장한 문장에서 찾는다
+        nb = await conn.execute_query_dict(SQL_NB, [item_seq])
+    except Exception:  # noqa: BLE001
+        nb = []
     try:  # 12/23: 임신 질문의 답 첫 줄에 식약처 임부 금기 여부를 먼저 알린다(가상 이용자 시험 P02)
         preg_ban = any(r["dur_type"] == "임부금기" for r in await conn.execute_query_dict(SQL_DUR_TYPES, [item_seq]))
     except Exception:  # noqa: BLE001
@@ -105,7 +111,7 @@ async def _item_dict(conn, item_seq: str, item_name: str, timing_text, added: bo
             "easy_use": (easy[0]["use_method_qesitm"] or "").strip() if easy else "",
             "ud": permit_paragraphs(ud[0]["ud"]) if ud else [],
             "ee": (permit_paragraphs(ud[0]["ee"], True) if ud else []) or ([(easy[0]["efcy_qesitm"] or "").strip()] if easy and (easy[0]["efcy_qesitm"] or "").strip() else []),
-            "warnings": await conn.execute_query_dict(SQL_WARN, [item_seq])}
+            "warnings": warnings, "alcohol": alcohol_notes.summary(nb[0]["nb"] if nb else None, warnings)}
 
 
 async def _load_items(conn, document_id, extra_seqs: list[str] | None = None) -> list[dict]:
@@ -136,6 +142,7 @@ async def create_session(uid: CurrentUserId, body: SessionIn):
     if not items:
         return _err("NO_MEDICINE", "연결된 약이 없어서 상담을 시작할 수 없어요. 약을 먼저 확인해 주세요.", 409)
     life = {f for it in items for w in it["warnings"] for f in (w["life_flags"] or [])}
+    life.add("ALCOHOL")  # 12/24: 술 질문은 늘 보여 준다. 문구가 없을 때도 '안전하다는 뜻은 아니에요'를 알려야 한다
     has_dx = bool(doc[0]["diagnoses"]) and doc[0]["diagnoses"] not in ("[]", "null")
     presets = await conn.execute_query_dict(
         "SELECT preset_code, category, question_text, show_when, sort_order FROM chat_preset_questions WHERE is_active")
