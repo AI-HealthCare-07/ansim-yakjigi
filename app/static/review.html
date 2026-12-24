@@ -239,12 +239,15 @@ details>summary::after,.asks .chip::after{border-color:currentColor!important}.s
 
 .hero{display:flex;align-items:center;gap:14px;margin:0 0 18px}.hero .intro{margin:0;font-size:19px}.hero>div{min-width:0}.bk{flex:none;width:112px;height:130px}.bk svg{width:100%;height:100%;display:block}.hero.up{margin:0 0 14px}.hero.up .bk{width:94px;height:110px}.hero.up .big{margin:0}.bksay{margin:4px 0 0;font-size:18px;font-weight:700;color:var(--link)}.bksay:empty{display:none}
 .wbk{display:flex;align-items:center;gap:10px}.bkf{width:46px;height:48px;flex:none}
-</style></head><body><main>
+/* 12/24: 로그인 여부를 확인하기 전에는 서류 화면을 보이지 않는다. 0.5초를 넘기면 기다림 문구를 보인다 */
+#waitBox{display:none;text-align:center;padding:96px 16px;font-size:19px}body.wait #waitBox{display:block;animation:waitIn .2s .5s both}body.wait main>*:not(#waitBox){display:none!important}@keyframes waitIn{from{opacity:0}to{opacity:1}}
+</style></head><body class="wait"><main>
+<div id="waitBox" role="status">잠시만 기다려 주세요.</div>
 <h1><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2.5l11.5 4.2v8.6c0 6.8-4.7 11.9-11.5 14.2C9.2 27.2 4.500 22.100 4.500 15.300V6.700z" fill="#FFF170" stroke="#000" stroke-width="2" stroke-linejoin="round"/><g transform="rotate(-40 16 16)" fill="#fff" stroke="#000" stroke-width="2"><rect x="8.500" y="12.200" width="15" height="7.600" rx="3.800"/><path d="M16 12.200v7.600"/></g></svg><span><span class="nb">안심 약지기</span> <span class="sub1">- 복약이</span></span></h1>
 <div class="hero"><span class="bk" data-bk></span><div><p class="intro">처방전이나 약봉투를 올려 주시면 주의하실 점과 복용할 시간을 알려 드려요.</p><p class="bksay" data-bksay></p></div></div>
 <div id="authBox" class="card">
   <div class="tabs"><button class="btn tab on" id="tabIn" type="button">로그인</button><button class="btn tab sub" id="tabUp" type="button">가입</button></div>
-  <p class="note" id="authNote">서류와 기록은 내 계정에서만 보여요.</p>
+  <p class="note" id="authNote">처음 오신 분은 가입해 주세요.</p>
   <form id="authForm" autocomplete="on" novalidate>
     <div id="stepHead" class="stephead" style="display:none"></div>
     <div class="st" data-s="1">
@@ -373,14 +376,18 @@ let AT=null;try{AT=sessionStorage.getItem("at")}catch(e){}
 function setAT(t){AT=t;try{t?sessionStorage.setItem("at",t):sessionStorage.removeItem("at")}catch(e){}}
 document.addEventListener("click",e=>{const d=document.querySelector(".acctm");if(d&&d.open&&!d.contains(e.target))d.open=false});
 async function refreshAT(){try{const r=await fetch(API+"/auth/token/refresh",{credentials:"same-origin"});if(!r.ok){setAT(null);return false}setAT((await r.json()).access_token);return true}catch(e){return false}}
-function showAuth(note){document.body.classList.add("out");if(note)document.getElementById("authNote").textContent=note}
+const NOTE_NEW="처음 오신 분은 가입해 주세요.",NOTE_END="로그인 시간이 지났어요. 다시 로그인해 주세요.",NOTE_UP="서류와 기록은 내 계정에서만 보여요.";let NOTE_NOW=NOTE_NEW;
+function waitEnd(){document.body.classList.remove("wait")}
+function waitFail(){if(document.body.classList.contains("wait"))document.getElementById("waitBox").innerHTML='<p>서비스에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.</p><button type="button" class="btn" onclick="location.reload()">다시 불러오기</button>'}
+setTimeout(waitFail,20000);
+function showAuth(note){document.body.classList.add("out");waitEnd();if(note)NOTE_NOW=note;document.getElementById("authNote").textContent=UP?NOTE_UP:NOTE_NOW}
 async function apiFetch(url,opt){
   const go=()=>{const o={...(opt||{}),headers:{...((opt||{}).headers||{})}};if(AT)o.headers.Authorization="Bearer "+AT;
     // 가족·돌봄 대상자를 고른 상태면 대상자 번호를 붙인다(본인 계정 일·가족 등록 API는 제외)
     try{const c=JSON.parse(sessionStorage.getItem("ansim_care")||"null");if(c&&c.id&&!/\/(care|auth|reports)\/|\/reports$|\/users\/me|[?&]self=1/.test(url))o.headers["X-Care-Subject"]=String(c.id)}catch(e){}
     return fetch(url,o)};
-  let r=await go();
-  if(r.status===401&&!url.includes("/auth/")){if(await refreshAT())r=await go();else showAuth("로그인이 필요해요. 다시 로그인해 주세요.")}
+  const had=!!AT;let r=await go();
+  if(r.status===401&&!url.includes("/auth/")){if(await refreshAT())r=await go();else showAuth(had?NOTE_END:"")}  // 쓰던 중에 끝난 때만 '다시 로그인'
   return r}
 const FIELD_MSG={email:"이메일 형식을 확인해 주세요.",phone:"휴대전화번호를 확인해 주세요. 예: 010-1234-5678",password:"비밀번호는 8자 이상, 대문자·소문자·숫자·특수문자를 각각 하나 이상 입력해 주세요.",
   name:"이름은 20자 안으로 적어 주세요.",gender:"성별을 선택해 주세요.",birth_date:"생년월일을 확인해 주세요."};
@@ -431,7 +438,7 @@ function stepCheck(){const lidOk=IDM==="phone"?/^(\+?82[- ]?)?0?1[016789][- ]?\d
   return ""}
 function stepGo(d){const err=$("#authErr");err.textContent="";if(d>0){const m=stepCheck();if(m){err.textContent=m;return}}
   ST=Math.min(4,Math.max(1,ST+d));stepShow();const f=document.querySelector(`#authForm .st[data-s="${ST}"] input,#authForm .st[data-s="${ST}"] button`);if(f)f.focus()}
-function authMode(up){UP=up;ST=1;stepShow();$("#authGo").textContent=up?"가입하고 시작":"로그인";$("#tabIn").classList.toggle("sub",up);$("#tabUp").classList.toggle("sub",!up);$("#tabIn").classList.toggle("on",!up);$("#tabUp").classList.toggle("on",up);$("#aPw").autocomplete=up?"new-password":"current-password";$("#authErr").textContent="";vShow();idText()}
+function authMode(up){UP=up;ST=1;stepShow();$("#authGo").textContent=up?"가입하고 시작":"로그인";$("#tabIn").classList.toggle("sub",up);$("#tabUp").classList.toggle("sub",!up);$("#tabIn").classList.toggle("on",!up);$("#tabUp").classList.toggle("on",up);$("#aPw").autocomplete=up?"new-password":"current-password";$("#authErr").textContent="";$("#authNote").textContent=up?NOTE_UP:NOTE_NOW;vShow();idText()}
 async function authSubmit(ev){ev.preventDefault();const err=$("#authErr");err.textContent="";const password=$("#aPw").value;
   if(UP&&ST<4){stepGo(1);return}  // 가입 중 Enter 는 다음 단계로
   if(UP&&VDEMO&&!VTOK){err.textContent="본인확인을 먼저 해 주세요(시연용).";return}
@@ -537,9 +544,9 @@ let viewObs=null;
 function startViewWatch(){if(viewObs)return;viewObs=new MutationObserver(()=>{if(!RESTORING)saveView()});
   ["up","rv","gd","sch","chat"].forEach(id=>{const el=document.getElementById(id);if(el)viewObs.observe(el,{attributes:true,attributeFilter:["class"]})})}
 (async()=>{try{let careOn=false;try{careOn=!!JSON.parse(sessionStorage.getItem("ansim_care")||"null")}catch(x){}
-  const mr=await apiFetch(API+"/documents/member-info"+(careOn?"?self=1":""));if(!mr.ok){if(mr.status===401)showAuth();return}const m=await mr.json();setTimeout(restoreView,0);
+  const mr=await apiFetch(API+"/documents/member-info"+(careOn?"?self=1":""));if(!mr.ok){if(mr.status===401)showAuth();else waitFail();return}const m=await mr.json();setTimeout(()=>restoreView().finally(waitEnd),0);
   const sex=m.gender_label||"확인 안 됨";if(!careOn)window.__who={sex:m.gender_label||"",by:m.birth_year||null};
-  document.getElementById("memberBar").innerHTML=`<span class="brand"><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2.5l11.5 4.2v8.6c0 6.8-4.7 11.9-11.5 14.2C9.2 27.2 4.500 22.100 4.500 15.300V6.700z" fill="#FFF170" stroke="#000" stroke-width="2" stroke-linejoin="round"/><g transform="rotate(-40 16 16)" fill="#fff" stroke="#000" stroke-width="2"><rect x="8.500" y="12.200" width="15" height="7.600" rx="3.800"/><path d="M16 12.200v7.600"/></g></svg><span><span class="nb">안심 약지기</span> <span class="sub1">- 복약이</span></span></span><details class="acctm"><summary aria-label="내 정보와 고객센터 열기"><b>${esc(m.name||"내 정보")}${m.name?"님":""}</b></summary><div class="acctp"><p class="whom">${esc(sex)}${m.birth_year?` · ${esc(String(m.birth_year))}년생`:""}${m.email_masked?`<br>${esc(m.email_masked)}`:m.phone_masked?`<br>${esc(m.phone_masked)}`:""}${(sex==="남성"&&!careOn)?"<br>임부 금기 항목은 회색으로 표시돼요":""}</p><div class="acctg">개인정보</div><button class="btn sub" type="button" onclick="meOpen()">내 정보 수정하기</button><button class="btn sub" type="button" onclick="careOpen()">가족·돌봄</button><button class="btn sub" type="button" id="withdrawConsent">건강정보 동의 취소(철회)</button><button class="btn sub" type="button" id="withdrawAcct">회원 탈퇴</button><p class="note">동의를 취소(철회)하거나 탈퇴해서 지운 기록은 되돌릴 수 없고, 철회를 취소할 수도 없어요.</p><div class="acctg">화면</div><button class="btn sub" type="button" id="bkSeason" onclick="BK.flip()">복약이 명절 옷 끄기</button><div class="acctg">고객센터</div><button class="btn sub" type="button" onclick="repMenu()">서비스 불편 신고</button><button class="btn sub lo2" type="button" onclick="logout()">로그아웃</button></div></details>`;flowDraw();BK.draw()}catch(e){}})();
+  document.getElementById("memberBar").innerHTML=`<span class="brand"><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2.5l11.5 4.2v8.6c0 6.8-4.7 11.9-11.5 14.2C9.2 27.2 4.500 22.100 4.500 15.300V6.700z" fill="#FFF170" stroke="#000" stroke-width="2" stroke-linejoin="round"/><g transform="rotate(-40 16 16)" fill="#fff" stroke="#000" stroke-width="2"><rect x="8.500" y="12.200" width="15" height="7.600" rx="3.800"/><path d="M16 12.200v7.600"/></g></svg><span><span class="nb">안심 약지기</span> <span class="sub1">- 복약이</span></span></span><details class="acctm"><summary aria-label="내 정보와 고객센터 열기"><b>${esc(m.name||"내 정보")}${m.name?"님":""}</b></summary><div class="acctp"><p class="whom">${esc(sex)}${m.birth_year?` · ${esc(String(m.birth_year))}년생`:""}${m.email_masked?`<br>${esc(m.email_masked)}`:m.phone_masked?`<br>${esc(m.phone_masked)}`:""}${(sex==="남성"&&!careOn)?"<br>임부 금기 항목은 회색으로 표시돼요":""}</p><div class="acctg">개인정보</div><button class="btn sub" type="button" onclick="meOpen()">내 정보 수정하기</button><button class="btn sub" type="button" onclick="careOpen()">가족·돌봄</button><button class="btn sub" type="button" id="withdrawConsent">건강정보 동의 취소(철회)</button><button class="btn sub" type="button" id="withdrawAcct">회원 탈퇴</button><p class="note">동의를 취소(철회)하거나 탈퇴해서 지운 기록은 되돌릴 수 없고, 철회를 취소할 수도 없어요.</p><div class="acctg">화면</div><button class="btn sub" type="button" id="bkSeason" onclick="BK.flip()">복약이 명절 옷 끄기</button><div class="acctg">고객센터</div><button class="btn sub" type="button" onclick="repMenu()">서비스 불편 신고</button><button class="btn sub lo2" type="button" onclick="logout()">로그아웃</button></div></details>`;flowDraw();BK.draw()}catch(e){waitFail()}})();
 const NFC={};
 function openRow(id){const d=document.getElementById(id);if(!d)return;d.open=true;d.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth",block:"start"})}
 function refreshVisitQs(){const b=document.getElementById("vqBox");if(!b||!window.__vq)return;const {qs,qh}=window.__vq;let ex=[];
