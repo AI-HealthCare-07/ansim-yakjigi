@@ -1,4 +1,4 @@
-from app.services.approval_status import CHECK_ONCE, CHECK_SEVERE, CONFIRM, CONFIRM_NODX, OFFLABEL, REGIMEN, build, is_combo, short_name, state_of
+from app.services.approval_status import BANNER_COMBO, BANNER_REGIMEN, CHECK_ONCE, CHECK_SEVERE, CONFIRM, CONFIRM_NODX, OFFLABEL, REGIMEN, build, is_combo, short_name, state_of
 from app.services.guide_builder import assemble_guide
 
 
@@ -65,7 +65,7 @@ def test_불승인_사례만_있는_병용은_각각_허가된_약이어도_상�
     r = build(its, True, ok, None, _reg(["NO", "NOTICE"]))
     assert r["banner"] is None and "함께 있어요" in r["notes"][0]["text"]
     r = build(its, True, ok, None, _reg([]))
-    assert r["banner"] is None and "승인되지 않았다는 뜻은 아니에요" in r["notes"][0]["text"]
+    assert r["banner"] == BANNER_COMBO and "승인되지 않았다는 뜻은 아니에요" in r["notes"][0]["text"]  # 12/24: 못 찾은 조합도 맨 위에서 확인을 권한다
 
 
 def test_허가된_병의_단독_항암제에는_다른_단계의_사례를_보이지_않는다():
@@ -145,3 +145,18 @@ def test_호르몬_항암제와_면역조절_항암제도_항암제로_본다():
     for atc in ("L02BG04", "L02BX03", "L02BB04", "L02BA01", "L02AB01", "L04AX04", "L04AX02", "L04AX06", "L01EA01"):
         assert is_anticancer(None, None, atc), atc
     assert not is_anticancer(None, None, "L04AD02")  # 타크로리무스(이식 면역억제제)는 항암 승인 대상이 아니다
+
+
+def _combo(kinds, other=(), known=True):
+    items = [{"item_seq": "1", "item_name": "넥사바정200밀리그램(소라페닙)", "anticancer": True}, {"item_seq": "2", "item_name": "스티바가정40밀리그램(레고라페닙)", "anticancer": True}]
+    reg = {"known_cancer": known, "combo": True, "kinds": list(kinds), "other": list(other), "cases": [], "drugs": [i["item_name"] for i in items]}
+    return build(items, True, {"1": True, "2": True}, ["간세포암종"], regimen=reg)
+
+
+def test_unknown_anticancer_combo_is_told_first():
+    """12/24 시험(T067·T068·T070·T073): 약마다 허가 효능에 병명이 있어도, 조합을 공개 자료에서 찾지 못하면 맨 위에서 확인을 권한다."""
+    for out in (_combo([]), _combo([], ["폐암"])):
+        assert out["banner"] == BANNER_COMBO and len(out["alert_names"]) == 2
+    assert "승인되지 않았다는 뜻은 아니에요" in BANNER_COMBO  # 판정하지 않는다
+    assert _combo(["NOTICE"])["banner"] is None              # 공고에 실린 조합은 맨 위에 올리지 않는다
+    assert _combo(["NO"])["banner"] == BANNER_REGIMEN

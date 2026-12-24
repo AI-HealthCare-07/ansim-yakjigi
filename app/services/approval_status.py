@@ -70,6 +70,9 @@ BANNER = {
 
 BANNER_REGIMEN = "◆ 심평원 자료를 참조한 결과, 같은 암에서 승인되지 않은 사례가 있는 항암 치료예요. 승인을 받았는지, 신청 중인지 병원에 확인하세요. " + STOP
 
+# 항암제 조합을 공개 자료에서 찾지 못했거나 다른 암의 치료로만 실려 있을 때(12/24): 판정하지 않고 확인만 권한다
+BANNER_COMBO = "◆ 함께 처방된 항암제 조합을 심평원 공개 자료의 같은 암에서 찾지 못했어요. 승인되지 않았다는 뜻은 아니에요. 함께 쓰는 이유와 승인 절차를 병원에 확인하세요. " + STOP
+
 
 def short_name(name: str) -> str:
     """'타그리소정80밀리그램(오시머티닙메실산염)' -> '타그리소정80밀리그램'. 괄호 안에 괄호가 있어도 첫 괄호 앞까지만 쓴다."""
@@ -191,5 +194,8 @@ def build(items: list[dict], has_dx: bool, cover: dict | None, dx_names: list[st
     banner = BANNER.get(worst)
     if reg_alert:
         banner = BANNER_REGIMEN
+        alert += [n for n in reg_note["drugs"] if n not in alert]
+    elif not banner and len(anti) >= 2 and reg_note and reg_note["result"] in ("NONE", "OTHER"):
+        banner = BANNER_COMBO
         alert += [n for n in reg_note["drugs"] if n not in alert]
     return {"notes": notes, "banner": banner, "ask": ask, "alert_names": alert}
