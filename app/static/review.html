@@ -761,21 +761,23 @@ function speakText(g){
   return T.flatMap(t=>String(t).match(/[^.!?。]{1,170}[.!?。]?/g)||[]).map(x=>x.trim()).filter(Boolean)}
 function voiceSlow(){try{const v=localStorage.getItem("ansim_voice");if(v)return v==="slow"}catch(e){}const a=whoAge();return a!==null&&a>=VOICE_OLD}
 // 12/24: 듣는 사람과 비슷한 목소리. 기기에 그 성별의 한국어 목소리가 있으면 쓰고, 없으면 있는 목소리의 높낮이만 조금 맞춘다.
+// 또렷하고 차분하며 맑은 소리가 먼저다: 고음질 목소리를 앞에 두고, 기계음 목소리는 다른 것이 있으면 빼고, 높낮이는 소리가 탁해지지 않을 만큼만 바꾼다.
+const VO_BEST=/premium|enhanced|natural|neural|프리미엄|향상|고품질|고음질/i,VO_ROBOT=/eddy|flo\b|grandma|grandpa|reed|rocko|sandy|shelley|할머니|할아버지/i,vRate=()=>voiceSlow()?.8:.95;
 const VO_M=/injoon|인준|hyunsu|현수|bongjin|봉진|gookmin|국민|minsu|민수|(^|[^a-z])male|남성/i,VO_F=/yuna|유나|sora|소라|suhyun|수현|sunhi|선히|jimin|지민|heami|혜미|seohyeon|서현|soonbok|순복|yujin|유진|google|female|여성/i;
 // 외부 서버로 글을 보내 읽는 목소리(localService=false)는 약 정보가 밖으로 나가므로 쓰지 않는다.
-const koAll=()=>((window.speechSynthesis&&speechSynthesis.getVoices())||[]).filter(v=>/^ko/i.test(v.lang)),koVoices=()=>koAll().filter(v=>v.localService!==false);
+const koAll=()=>((window.speechSynthesis&&speechSynthesis.getVoices())||[]).filter(v=>/^ko/i.test(v.lang)),koVoices=()=>{const L=koAll().filter(v=>v.localService!==false),N=L.filter(v=>!VO_ROBOT.test(v.name));return (N.length?N:L).map((v,i)=>[VO_BEST.test(v.name)?0:1,i,v]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]).map(x=>x[2])};
 const voF=v=>VO_F.test(v.name),voM=v=>!voF(v)&&VO_M.test(v.name);
 function voiceKind(){try{return localStorage.getItem("ansim_voice_kind")||"auto"}catch(e){return "auto"}}
 function voicePick(){const k=voiceKind(),ko=koVoices(),w=window.__who||{},age=whoAge();
   if(k.startsWith("v:")){const v=ko.find(x=>x.name===k.slice(2));if(v)return {v,pitch:1}}
-  if(k==="high")return {v:ko.find(voF)||ko[0]||null,pitch:1.25};
-  const man=k==="low"||(k!=="female"&&w.sex==="남성"),hit=ko.find(man?voM:voF),v=hit||ko[0]||null;let pitch=man&&!hit?.75:1;
-  if(!["low","female"].includes(k)&&age!==null)pitch+=age>=VOICE_OLD?-.08:age<20?.12:0;return {v,pitch}}
-function voiceOpts(){const ko=koVoices(),k=voiceKind(),O=[["auto","나와 비슷한 목소리"],["female","여성 목소리"],["low",ko.some(voM)?"남성 목소리":"낮은 목소리"],["high","밝은 목소리"]];
-  if(ko.length>1)[...new Set(ko.map(v=>v.name))].slice(0,12).forEach((n,i)=>O.push(["v:"+n,`기기 목소리 ${i+1} (${n.replace(/^Microsoft\s+|\s+-\s+Korean.*$|\s*\(.*$/gi,"").trim()||n})`]));
+  if(k==="high")return {v:ko.find(voF)||ko[0]||null,pitch:1.08};
+  const man=k==="low"||(k!=="female"&&w.sex==="남성"),hit=ko.find(man?voM:voF),v=hit||ko[0]||null;let pitch=man&&!hit?.9:1;
+  if(!["low","female"].includes(k)&&age!==null)pitch+=age>=VOICE_OLD?-.03:age<20?.05:0;return {v,pitch}}
+function voiceOpts(){const ko=koVoices(),k=voiceKind(),O=[["auto","나와 비슷한 목소리"],["female","여성 목소리"],["low",ko.some(voM)?"남성 목소리":"낮은 목소리"],["high","밝고 맑은 목소리"]];
+  if(ko.length>1)[...new Set(ko.map(v=>v.name))].slice(0,12).forEach((n,i)=>O.push(["v:"+n,`기기 목소리 ${i+1} (${n.replace(/^Microsoft\s+|\s+-\s+Korean.*$|\s*\(.*$/gi,"").trim()||n}${VO_BEST.test(n)?", 고음질":""})`]));
   return O.map(([v,t])=>`<option value="${esc(v)}"${v===k?" selected":""}>${esc(t)}</option>`).join("")}
 function voiceSet(k){try{localStorage.setItem("ansim_voice_kind",k)}catch(e){}if(!("speechSynthesis" in window))return;const y=window.speechSynthesis,on=y.speaking||y.pending;y.cancel();
-  setTimeout(()=>{if(on)return speak(window.__g);const u=new SpeechSynthesisUtterance("이 목소리로 안내해 드려요."),{v,pitch}=voicePick();u.lang="ko-KR";if(v)u.voice=v;u.pitch=pitch;u.rate=voiceSlow()?.8:1;if(!voiceNone())y.speak(u)},150)}
+  setTimeout(()=>{if(on)return speak(window.__g);const u=new SpeechSynthesisUtterance("이 목소리로 안내해 드려요."),{v,pitch}=voicePick();u.lang="ko-KR";if(v)u.voice=v;u.pitch=pitch;u.rate=vRate();if(!voiceNone())y.speak(u)},150)}
 const voiceNone=()=>koAll().length>0&&!koVoices().length;
 if("speechSynthesis" in window)try{speechSynthesis.getVoices()}catch(e){}  // 목소리 목록을 미리 불러 둔다
 if("speechSynthesis" in window&&speechSynthesis.addEventListener)speechSynthesis.addEventListener("voiceschanged",()=>{const b=document.querySelector("#voKind");if(b&&document.activeElement!==b)b.innerHTML=voiceOpts()});
@@ -785,7 +787,7 @@ function speak(g){
   const y=window.speechSynthesis;if(y.speaking||y.pending){y.cancel();voiceBtn(false);return}
   if(voiceNone()){alert("이 기기에 한국어 목소리가 없어요. 기기 설정에서 한국어 음성을 내려받으면 들으실 수 있어요.");return}
   const L=speakText(g),{v:kv,pitch}=voicePick();voiceBtn(true);
-  L.forEach((c,i)=>{const u=new SpeechSynthesisUtterance(c);u.lang="ko-KR";if(kv)u.voice=kv;u.pitch=pitch;u.rate=voiceSlow()?.8:1;if(i===L.length-1)u.onend=()=>voiceBtn(false);y.speak(u)})}
+  L.forEach((c,i)=>{const u=new SpeechSynthesisUtterance(c);u.lang="ko-KR";if(kv)u.voice=kv;u.pitch=pitch;u.rate=vRate();if(i===L.length-1)u.onend=()=>voiceBtn(false);y.speak(u)})}
 function voiceSpeed(slow){try{localStorage.setItem("ansim_voice",slow?"slow":"normal")}catch(e){}
   document.querySelectorAll("[data-vs]").forEach(b=>b.setAttribute("aria-pressed",String((b.dataset.vs==="slow")===slow)));
   if("speechSynthesis" in window&&window.speechSynthesis.speaking){window.speechSynthesis.cancel();setTimeout(()=>speak(window.__g),150)}}
