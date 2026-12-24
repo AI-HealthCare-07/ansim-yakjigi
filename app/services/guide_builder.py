@@ -55,6 +55,7 @@ OTHER_MEDS_QUESTION = {"text": "다른 병원 약이나 사서 드시는 약·�
 NO_WARNING = "공식 주의 문구 없음 (복용 후 몸 상태를 확인하세요)"
 # 허가 정보 6유형 표시 순서·이름(와이어프레임 화면 3: 임신·수유·고령자가 맨 위)
 TYPE_LABELS = {
+    "ALERT": "경고(가장 먼저 볼 내용)",
     "SPECIAL_POP": "임신·수유·고령자", "CONTRAINDICATION": "먹으면 안 되는 경우",
     "CAUTION": "신중히 먹어야 하는 경우", "ADVERSE": "주요 부작용",
     "DAILY_LIFE": "일상생활 주의", "INTERACTION": "함께 먹는 약·음식",

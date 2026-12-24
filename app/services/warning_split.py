@@ -96,3 +96,27 @@ def split_nb(xml_text: str) -> tuple[list[Warning], int]:
             out.append(Warning(seq, n, title, wtype, is_em, sentence,
                                life_flags(sentence) if wtype == "DAILY_LIFE" else []))
     return out, skipped
+
+
+_ALERT_TITLE_RE = re.compile(r"^[^가-힣A-Za-z]*경고(?!항)")
+
+
+def alerts(nb_xml: str | None) -> list[dict]:
+    """'경고' 항목의 원문 문단(12/24). split_nb는 이 제목을 몰라 건너뛰어 안내서에 나오지 않았다. 저장된 표를 바꾸지 않고 원본에서 바로 읽는다."""
+    if not nb_xml or "경고" not in nb_xml:
+        return []
+    try:
+        root = ET.fromstring(nb_xml)
+    except ET.ParseError:
+        return []
+    out: list[dict] = []
+    for art in root.iter("ARTICLE"):
+        title = _clean(art.get("title") or "")
+        if not _ALERT_TITLE_RE.search(title.replace("\xa0", " ")) or classify_title(title) is not None:
+            continue
+        for p in art.iter("PARAGRAPH"):
+            raw = html.unescape("".join(p.itertext()))
+            sentence = _clean(raw)
+            if sentence and not _TABLE_RE.search(raw) and sentence not in [o["sentence"] for o in out]:
+                out.append({"warning_type": "ALERT", "article_title": title, "sentence": sentence, "is_emergency": False, "life_flags": []})
+    return out

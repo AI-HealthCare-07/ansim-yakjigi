@@ -31,7 +31,7 @@ def test_warnings_grouped_in_fixed_order_with_original_text():
          {"warning_type": "CONTRAINDICATION", "article_title": "투여하지 말 것", "sentence": "과민증", "is_emergency": False, "life_flags": []}]
     g = assemble_guide([_item("1", "가정", warnings=w)], [])
     types = [x["type"] for x in g["items"][0]["warnings"]]
-    assert types == ["SPECIAL_POP", "CONTRAINDICATION", "CAUTION", "ADVERSE", "DAILY_LIFE", "INTERACTION"]
+    assert types == ["ALERT", "SPECIAL_POP", "CONTRAINDICATION", "CAUTION", "ADVERSE", "DAILY_LIFE", "INTERACTION"]
     by = {x["type"]: x for x in g["items"][0]["warnings"]}
     assert by["CONTRAINDICATION"]["sentences"][0]["text"] == "과민증" and by["SPECIAL_POP"]["empty_note"]
 

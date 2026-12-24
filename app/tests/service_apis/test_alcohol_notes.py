@@ -3,6 +3,8 @@
 from app.services import alcohol_notes as A
 from app.services.chat_builder import answer_preset
 from app.services.chat_safety import route_topic
+from app.services.guide_builder import assemble_guide
+from app.services.warning_split import alerts
 
 
 def _nb(*articles):
@@ -22,6 +24,7 @@ ZYRTEC = _nb(("3. 이 약을 복용하는 동안 다음의 행위를 하지 말 
 def test_finds_alcohol_text_in_any_article():
     a = A.summary(CELEBREX)
     assert a["kind"] == "CAUTION" and len(a["sentences"]) == 1 and "세잔 이상" in a["sentences"][0]
+    assert "적게 마시면 안전하다는 뜻은 아니에요" in a["head"]  # 두 잔까지는 괜찮다는 뜻으로 읽히지 않게
     z = A.summary(ZYRTEC)
     assert z["kind"] == "AVOID" and z["head"].startswith("술은 피하세요")
     assert A.summary(_nb(("3. 하지 말 것", ["3) 이 약을 복용할 때에는 음주를 하지 않는다."])))["kind"] == "AVOID"
@@ -57,3 +60,14 @@ def test_chat_answer_uses_original_sentences():
 def test_surgery_question_is_not_routed_to_alcohol():
     assert route_topic("술을 마셔도 되나요?") == "GEN-ALCOHOL" and route_topic("낮술 한잔 괜찮아요?") == "GEN-ALCOHOL"
     assert route_topic("수술 전에 끊어야 하나요") != "GEN-ALCOHOL"
+
+
+def test_alert_article_is_shown_first_in_guide():
+    """'경고' 항목은 안내서의 주의할 점 맨 앞에 원문 그대로 나온다. 다른 항목은 섞이지 않는다."""
+    a = alerts(CELEBREX)
+    assert [x["sentence"][:10] for x in a] == ["1) 매일 세잔 이"] and a[0]["article_title"] == "1. 경고"
+    assert alerts(ZYRTEC) == [] and alerts(None) == [] and alerts("<DOC>경고") == []
+    assert alerts(_nb(("임부에 대한 투여 (1. 경고 항 참조)", ["가"]), ("&#160;경고 및 주의사항", ["나"])))[0]["sentence"] == "나"
+    g = assemble_guide([{"drug_name": "가", "item_seq": "1", "item_name": "가", "warnings": a + [{"warning_type": "ADVERSE", "sentence": "발진", "is_emergency": False}]}], [])
+    shown = [w for w in g["items"][0]["warnings"] if w["sentences"]]
+    assert shown[0]["type"] == "ALERT" and shown[0]["sentences"][0]["text"].startswith("1) 매일 세잔 이상")
