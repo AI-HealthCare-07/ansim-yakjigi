@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import io
 import os
+import re
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -52,7 +53,16 @@ class PreparedFile:
     sha256: str
 
 
-def prepare_file(raw: bytes) -> PreparedFile:
+def password_birth(password: str | None) -> str | None:
+    """비밀번호가 생년월일(8자리 또는 6자리)이면 YYMMDD. 심평원 진료내역 PDF는 비밀번호가 본인 생년월일이라 본인 확인에 쓴다(12/25)."""
+    p = re.sub(r"[\s.\-/]", "", password or "")
+    if not re.fullmatch(r"(?:(?:19|20)\d{6}|\d{6})", p):
+        return None
+    ymd = p[-6:]
+    return ymd if 1 <= int(ymd[2:4]) <= 12 and 1 <= int(ymd[4:]) <= 31 else None
+
+
+def prepare_file(raw: bytes, password: str | None = None) -> PreparedFile:
     if not raw:
         raise UploadError(400, "EMPTY_FILE", "빈 파일이에요.")
     if len(raw) > MAX_BYTES:
@@ -67,14 +77,21 @@ def prepare_file(raw: bytes) -> PreparedFile:
             doc = pymupdf.open(stream=raw, filetype="pdf")
         except Exception:
             raise UploadError(400, "BROKEN_PDF", "PDF 파일을 열 수 없어요.")
-        if doc.needs_pass:
-            doc.close()
-            raise UploadError(400, "ENCRYPTED_PDF", "암호가 걸린 PDF는 올릴 수 없어요.")
+        plain = raw
+        if doc.needs_pass:  # 비밀번호는 여는 데만 쓰고 저장하지 않는다
+            pw = (password or "").strip()
+            tries = [pw, re.sub(r"[\s.\-/]", "", pw)] if pw else []
+            if not any(doc.authenticate(t) for t in tries if t):
+                doc.close()
+                if pw:
+                    raise UploadError(422, "PDF_PASSWORD_WRONG", "비밀번호가 맞지 않아요. 다시 입력해 주세요.")
+                raise UploadError(422, "PDF_PASSWORD_REQUIRED", "비밀번호가 걸린 PDF예요. 비밀번호를 입력해 주세요.")
+            plain = doc.tobytes(encryption=pymupdf.PDF_ENCRYPT_NONE)
         page_count = doc.page_count
         doc.close()
         if page_count > MAX_PDF_PAGES:
             raise UploadError(413, "TOO_MANY_PAGES", "PDF는 50쪽 이하만 올릴 수 있어요.")
-        data, ext = raw, "pdf"
+        data, ext = plain, "pdf"
     elif mime == "image/heic":
         try:
             img = Image.open(io.BytesIO(raw)).convert("RGB")
@@ -98,7 +115,7 @@ def prepare_file(raw: bytes) -> PreparedFile:
 async def save_upload(
     *, user_id: int, doc_type: str, filename: str | None, raw: bytes,
     consent_document_processing: bool, consent_health_sensitive: bool, user_agent: str | None,
-    consent_ai: bool = False,
+    consent_ai: bool = False, pdf_password: str | None = None,
 ) -> dict:
     if doc_type not in DOC_TYPES:
         raise UploadError(400, "INVALID_DOC_TYPE", "문서 종류를 다시 선택해 주세요.")
@@ -106,7 +123,8 @@ async def save_upload(
         raise UploadError(400, "CONSENT_REQUIRED",
                           "문서 처리 동의와 건강 민감정보 동의를 모두 체크해야 문서를 읽을 수 있어요.")
 
-    f = prepare_file(raw)
+    f = prepare_file(raw, pdf_password)
+    birth = password_birth(pdf_password) if f.data is not raw and f.mime_type == "application/pdf" else None  # 비밀번호로 연 PDF만
     # 진료기록/진단서도 사진으로 올릴 수 있다: PDF면 표 파싱, 사진이면 OCR 경로
     # 글자가 든 PDF만 표 읽기. 스캔한 그림 PDF는 사진과 같이 글자 읽기(OCR)로 보낸다
     track = "B_OCR"
@@ -147,6 +165,17 @@ async def save_upload(
               "mime_type": f.mime_type, "page_count": f.page_count}
     if track == "B_OCR":  # 사진과 스캔 PDF는 글자 읽기와 품질 판정(DOC-006)
         result.update(await assess_image_quality(document_id, path, user_id))
+    else:  # 진료내역 PDF: 이름·생년월일이 적혀 있으면 올리자마자 회원과 비교한다(해시만 저장, 12/25)
+        from app.core import config
+        from app.services.pii_mask import identity_fp
+        with pymupdf.open(stream=f.data, filetype="pdf") as pdf:
+            lines = [ln for pg in pdf for ln in pg.get_text().splitlines()]
+        await repo.save_patient_fp(document_id, identity_fp(lines, config.SECRET_KEY))
+    if birth:  # 서류에 생년월일이 없으면 비밀번호(생년월일)로 회원과 비교한다. 해시만 저장한다
+        from app.core import config
+        from app.services.pii_mask import birth_fp
+        fp, _ = await repo.get_patient_fp(document_id, user_id)
+        await repo.save_patient_fp(document_id, birth_fp(fp, birth, config.SECRET_KEY))
     return result
 
 

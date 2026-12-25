@@ -16,6 +16,7 @@ async def upload_document(uid: CurrentUserId,
     consent_document_processing: bool = Form(False),
     consent_health_sensitive: bool = Form(False),
     consent_ai: bool = Form(False),  # [선택] AI 사용(국외 이전) 동의
+    pdf_password: str | None = Form(None, max_length=64),  # 비밀번호가 걸린 PDF를 여는 데만 쓰고 저장하지 않는다
 ):
     care_ctx = getattr(request.state, "care", None)
     if care_ctx and consent_ai:
@@ -28,7 +29,7 @@ async def upload_document(uid: CurrentUserId,
         return await save_upload(
             user_id=uid, doc_type=doc_type, filename=file.filename, raw=raw,
             consent_document_processing=consent_document_processing,
-            consent_health_sensitive=consent_health_sensitive, consent_ai=consent_ai,
+            consent_health_sensitive=consent_health_sensitive, consent_ai=consent_ai, pdf_password=pdf_password,
             user_agent=request.headers.get("user-agent"),
         )
     except UploadError as e:
@@ -52,7 +53,7 @@ async def structure_document(uid: CurrentUserId, document_id: _uuid.UUID, ai: bo
     row = await _repo.get_for_structure(document_id, uid)
     if row is None:
         return JSONResponse(status_code=404, content={"error_code": "NOT_FOUND", "message": "문서를 찾을 수 없어요."})
-    if row.get("source_track") != "A_PDF_PARSE" and row.get("owner_check") not in ("CONFIRMED_AUTO", "CONFIRMED_SELF"):
+    if row.get("owner_check") not in ("CONFIRMED_AUTO", "CONFIRMED_SELF"):
         return JSONResponse(status_code=403, content={"error_code": "OWNER_NOT_CONFIRMED",
                             "message": "본인 서류인지 확인한 뒤에 정리할 수 있어요."})  # 확인 전에는 글자를 AI로 보내지 않는다
     if row.get("source_track") == "A_PDF_PARSE":
@@ -134,14 +135,6 @@ async def _structure_pdf_table(document_id, row):
     await _enrich_diagnoses(data["visits"])  # 사전의 공식 병명(띄어쓰기 있음)을 붙인다
     await _repo.save_structured(document_id, _json.dumps(data, ensure_ascii=False), visit,
                                 _json.dumps(data["diagnoses"], ensure_ascii=False))
-    try:  # 같은 사람 비교용 지문(PDF 글자에 이름·생년월일이 있을 때만. 해시만 저장한다)
-        import pymupdf
-        from app.core import config
-        from app.services.pii_mask import identity_fp
-        with pymupdf.open(stream=Path(row["storage_path"]).read_bytes(), filetype="pdf") as pdf:
-            await _repo.save_patient_fp(document_id, identity_fp([ln for pg in pdf for ln in pg.get_text().splitlines()], config.SECRET_KEY))
-    except Exception:
-        pass
     await _repo.mark_pdf_table_parse(document_id)
     items = await match_document(document_id, drugs)
     return {"document_id": str(document_id), "status": "MATCHED", "structured": data, "items": items, "usage": None}
@@ -205,11 +198,11 @@ async def member_check(uid: CurrentUserId, document_id: _uuid.UUID):
     if not rows:
         return {"verdict": "UNKNOWN"}
     me = member_fp(rows[0]["birth_year"], rows[0]["name"], config.SECRET_KEY)
-    verdict = member_match(me, fp)
     from app.services import owner_gate
     from app.services.doc_delete import delete_document
     conn = connections.get("default")
-    cur = (await conn.execute_query_dict("SELECT owner_check FROM documents WHERE document_id = $1 AND user_id = $2", [document_id, uid]))[0]["owner_check"]
+    doc = (await conn.execute_query_dict("SELECT owner_check, source_track FROM documents WHERE document_id = $1 AND user_id = $2", [document_id, uid]))[0]
+    cur, verdict = doc["owner_check"], owner_gate.pdf_verdict(member_match(me, fp), doc["source_track"], fp)
     if cur == "PENDING" or verdict == "DIFFERENT":  # 다른 사람으로 보이면 언제든 막는다(PDF는 정리 뒤에야 이름이 읽힌다)
         nxt = owner_gate.after_upload(verdict)
         if nxt == "BLOCKED":  # 다른 사람 서류로 보이면 읽어 둔 내용과 원본을 바로 지운다
@@ -219,7 +212,8 @@ async def member_check(uid: CurrentUserId, document_id: _uuid.UUID):
             await conn.execute_query_dict(
                 "UPDATE documents SET owner_check = $3, owner_confirmed_at = now() WHERE document_id = $1 AND user_id = $2", [document_id, uid, nxt])
         cur = nxt
-    return {"verdict": verdict, "owner_check": cur, "name_differs": name_differs(me, fp), "reason": differ_reason(me, fp)}
+    return {"verdict": verdict, "owner_check": cur, "name_differs": name_differs(me, fp),
+            "reason": None if verdict == owner_gate.NO_ID else differ_reason(me, fp)}
 
 
 class _OwnerAnswer(_BaseModel):
@@ -235,12 +229,13 @@ async def owner_check(uid: CurrentUserId, document_id: _uuid.UUID, body: _OwnerA
     from app.services.doc_delete import delete_document
     from app.services.pii_mask import member_fp, member_match
     conn = connections.get("default")
-    rows = await conn.execute_query_dict("SELECT owner_check FROM documents WHERE document_id = $1 AND user_id = $2", [document_id, uid])
+    rows = await conn.execute_query_dict("SELECT owner_check, source_track FROM documents WHERE document_id = $1 AND user_id = $2", [document_id, uid])
     if not rows:
         return JSONResponse(status_code=404, content={"error_code": "NOT_FOUND", "message": "문서를 찾을 수 없어요."})
     fp, _ = await _repo.get_patient_fp(document_id, uid)
     me = await conn.execute_query_dict("SELECT name, birth_year FROM users WHERE user_id = $1", [uid])
     verdict = member_match(member_fp(me[0]["birth_year"], me[0]["name"], config.SECRET_KEY), fp) if me else "UNKNOWN"
+    verdict = owner_gate.pdf_verdict(verdict, rows[0]["source_track"], fp) if me else verdict
     nxt = owner_gate.after_answer(rows[0]["owner_check"], verdict, body.is_mine)
     if nxt == "BLOCKED":
         await delete_document(uid, document_id)

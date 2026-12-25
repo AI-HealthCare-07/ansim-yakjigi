@@ -569,7 +569,16 @@ const esc=t=>String(t??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&g
 const msg=t=>$("#msg").textContent=t;
 const dtype=(v,f)=>v==="MEDICAL_RECORD_PDF"&&f&&f.type!=="application/pdf"&&!/\.pdf$/i.test(f.name||"")?"OTHER":v;  // 진단서·진료내역은 사진이면 글자 읽기, PDF면 표 읽기로 자동 구분
 
-async function j(url,opt){const r=await apiFetch(url,opt);const b=await r.json().catch(()=>({}));if(!r.ok)throw new Error(b.message||(typeof b.detail==="string"?b.detail:"")||(r.status>=500?"서비스에 문제가 있어요. 잠시 뒤 다시 시도해 주세요.":"오류 "+r.status));return b}
+async function j(url,opt){const r=await apiFetch(url,opt);const b=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(b.message||(typeof b.detail==="string"?b.detail:"")||(r.status>=500?"서비스에 문제가 있어요. 잠시 뒤 다시 시도해 주세요.":"오류 "+r.status)),{code:b.error_code});return b}
+// 서류 올리기. 비밀번호가 걸린 PDF(심평원 진료내역 등)면 비밀번호를 물어 다시 보낸다(12/25). 비밀번호는 화면과 서버 어디에도 저장하지 않는다.
+async function postDoc(f,anchor,say){
+  for(;;){try{const u=await j(API+"/documents",{method:"POST",body:f});f.delete("pdf_password");return u}
+    catch(e){f.delete("pdf_password");if(!/^PDF_PASSWORD_/.test(e.code||""))throw e;say("");
+      const pw=await new Promise(res=>{document.querySelectorAll(".pwask").forEach(x=>x.remove());const b=document.createElement("div");b.className="sent em pwask";
+        b.innerHTML=`<b>비밀번호가 걸린 PDF예요.</b><div class="note">심평원에서 받은 진료내역은 비밀번호가 보통 <b>생년월일 8자리</b>예요(예: 19600101). 비밀번호는 서류를 여는 데만 쓰고 저장하지 않아요.</div><label for="pdfPw">PDF 비밀번호</label><input id="pdfPw" type="password" inputmode="numeric" autocomplete="off" maxlength="64">${e.code==="PDF_PASSWORD_WRONG"?`<p class="note" role="alert" style="color:#B3261E">${esc(e.message)}</p>`:""}<button class="btn y" type="button">열기</button><button class="btn sub n" type="button">취소</button>`;
+        anchor.insertAdjacentElement("afterend",b);b.scrollIntoView({behavior:"smooth",block:"center"});const i=b.querySelector("input");i.focus();
+        const go=()=>{const v=i.value.trim();if(!v){i.focus();return}b.remove();res(v)};b.querySelector(".y").onclick=go;i.onkeydown=ev=>{if(ev.key==="Enter"){ev.preventDefault();go()}};b.querySelector(".n").onclick=()=>{b.remove();res(null)}});
+      if(!pw)throw new Error("비밀번호를 입력하지 않아 서류를 올리지 않았어요.");f.append("pdf_password",pw);say("올리는 중…")}}}
 const KIND={PRESCRIPTION:["처방전","병원에서 받은 종이",'<path d="M6 3h9l4 4v14H6z"/><path d="M9.500 11v6M9.500 11h2.200a1.600 1.600 0 010 3.200H9.500l3.800 2.800"/>'],MED_BAG:["약봉투","복약안내문도 가능",'<path d="M5 7h14v14H5z"/><path d="M5 7l2-4h10l2 4M9 12h6M9 16h4"/>'],MEDICAL_RECORD_PDF:["진단서","진료내역도 가능",'<path d="M6 3h12v18H6z"/><path d="M12 7v5M9.500 9.500h5M9 16h6"/>']};
 function kindDraw(){const v=$("#dt").value,b=$(".kinds");if(!b)return;
   b.innerHTML=Object.entries(KIND).map(([k,[n,d,p]])=>`<button type="button" role="radio" class="kind" data-k="${k}" aria-checked="${k===v}"><svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg><span><b>${n}</b><span class="ls">${d}</span></span></button>`).join("");
@@ -588,7 +597,7 @@ $("#go").onclick=async()=>{
     $("#go").disabled=true;msg("올리는 중…");const t0=performance.now();
     const f=new FormData();f.append("file",$("#file").files[0]);f.append("doc_type",dtype($("#dt").value,$("#file").files[0]));
     f.append("consent_document_processing","true");f.append("consent_health_sensitive","true");f.append("consent_ai",$("#cai").checked?"true":"false");
-    const u=await j(API+"/documents",{method:"POST",body:f});DOC=u.document_id;const t1=performance.now();setAI(DOC,$("#cai").checked);
+    const u=await postDoc(f,$("#msg"),msg);DOC=u.document_id;const t1=performance.now();setAI(DOC,$("#cai").checked);
     msg("본인 서류인지 확인하는 중이에요…");
     const mv=await memberVerdict(DOC);
     if(mv==="DIFFERENT"||mv==="ERR"){msg("");$("#go").disabled=false;msg("");document.querySelectorAll(".notme").forEach(x=>x.remove());$("#msg").insertAdjacentHTML("afterend",notMe());DOC=null;return}
@@ -1031,7 +1040,7 @@ function notMe(){
   return `<div class="sent em notme" role="alert"><b>${t}</b><div class="note">${d}${WHY==="ERR"||WHY==="NO"?"":" 이 서류는 안내서에 쓰지 않고 지웠어요."}</div>${b}</div>`}
 const memberVerdict=async id=>{
   let r;try{r=await j(API+`/documents/${id}/member-check`)}catch(e){WHY="ERR";return "ERR"}
-  WHY=r.reason||null;if(r.verdict==="SAME"||r.verdict==="LIKELY")return r.verdict;
+  WHY=r.reason||null;if(["SAME","LIKELY","NO_ID"].includes(r.verdict))return r.verdict;
   WHY=WHY||"UNREAD";if(!r.deleted)await ownerAnswer(id,false);return "DIFFERENT"};
 // 같은 이름·같은 출생 연도의 다른 사람일 수 있어서, 회원 정보와 맞아 보여도 본인이 한 번 확인한다
 const ownerAnswer=async(id,m)=>{try{const r=await j(API+`/documents/${id}/owner-check`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({is_mine:m})});return r.owner_check!=="BLOCKED"}catch(e){WHY="ERR";return false}};
@@ -1039,9 +1048,11 @@ function askMine(v,anchor,id){
   return new Promise(res=>{
     document.querySelectorAll(".askmine").forEach(x=>x.remove());
     const why=v==="SAME"?"서류에 적힌 이름과 출생 연도가 회원 정보와 같아요. 이름과 출생 연도가 같은 다른 분일 수도 있어서 한 번만 확인해 주세요.":"서류에서 읽은 내용이 회원 정보와 맞아요. 다른 분의 서류일 수도 있어서 한 번만 확인해 주세요.";
+    const noid=v==="NO_ID",self=careGet()?"이분":"본인";  // 이름이 없는 진료내역 PDF: 직접 확인에 표시해야 넘어간다
     const box=document.createElement("div");box.className="sent em askmine";
-    box.innerHTML=`<b>본인의 서류가 맞나요?</b><div class="note">${why}</div><button class="btn ok y">본인 서류예요</button><button class="btn sub n">본인 서류가 아니에요</button>`;
+    box.innerHTML=`<b>본인의 서류가 맞나요?</b><div class="note">${noid?"이 진료내역 PDF에는 이름과 생년월일이 없어 다른 분의 서류인지 확인할 수 없어요. 다른 분의 서류를 올리면 안내가 틀릴 수 있어요.":why}</div>${noid?`<label><input type="checkbox" class="ck"> ${self}의 진료내역이 맞는지 직접 확인했어요</label>`:""}<button class="btn ok y"${noid?" disabled":""}>본인 서류예요</button><button class="btn sub n">본인 서류가 아니에요</button>`;
     anchor.insertAdjacentElement("afterend",box);box.scrollIntoView({behavior:"smooth",block:"center"});
+    const ck=box.querySelector(".ck");if(ck)ck.onchange=()=>{box.querySelector(".y").disabled=!ck.checked};
     box.querySelector(".y").onclick=async()=>{box.remove();const ok=await ownerAnswer(id,true);
       document.querySelectorAll(".askok").forEach(x=>x.remove());
       if(ok)anchor.insertAdjacentHTML("afterend",'<div class="askok"><b>✓ 본인 서류로 확인했어요.</b></div>');else WHY="ERR";
@@ -1076,7 +1087,7 @@ function openMoreDoc(g){
       $("#d2go").disabled=true;$("#d2res").innerHTML="";m("올리는 중…");
       const f=new FormData();f.append("file",$("#d2f").files[0]);f.append("doc_type",dtype($("#d2t").value,$("#d2f").files[0]));
       f.append("consent_document_processing","true");f.append("consent_health_sensitive","true");f.append("consent_ai",AIOK()?"true":"false");
-      const u=await j(API+"/documents",{method:"POST",body:f});
+      const u=await postDoc(f,$("#d2m"),m);
       m("본인 서류인지 확인하는 중이에요…");
       const mv2=await memberVerdict(u.document_id);
       if(mv2==="DIFFERENT"||mv2==="ERR"){m("");$("#d2res").innerHTML=notMe();$("#d2go").disabled=false;$("#d2go").textContent="글자 읽기 시작";return}
