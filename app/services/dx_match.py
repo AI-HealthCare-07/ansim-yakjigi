@@ -1,11 +1,16 @@
 """서류에 적힌 병명이 약의 허가 효능·효과 문구(식약처) 안에 있는지 찾아 원문 그대로 돌려준다.
 
 규칙: 병명에서 꾸밈말(본태성·급성 등)을 뺀 핵심어를 효능·효과 원문에서 찾는다. 찾으면 그 문장을 그대로 보여 주고,
-못 찾으면 '근거를 찾지 못했어요'라고만 한다. 적합 여부·복용 권유·판단은 하지 않는다. 못 찾았다고 해서 맞지 않는다는 뜻도 아니다.
+못 찾으면 '근거를 찾지 못했어요'라고만 한다.
+12/25: 병명은 질병분류기호별 표현 표(app/data/dx_terms.json)와 표기 통일(norm)로 넓게 찾는다. 새 가상 이용자 100명 시험에서
+허가된 약인데도 공식 병명과 허가 문서의 표현이 달라 '찾지 못했다'고 안내한 사람이 35명이었다. 적합 여부·복용 권유·판단은 하지 않는다. 못 찾았다고 해서 맞지 않는다는 뜻도 아니다.
 """
 from __future__ import annotations
 
+import json
 import re
+from functools import lru_cache
+from pathlib import Path
 
 _PAREN = re.compile(r"\([^)]*\)")
 _MOD = re.compile(r"^(?:본태성|일차성|원발성|이차성|급성|만성|기타|상세불명의|상세불명|합병증을\s*동반하지\s*않은|합병증을\s*동반한|주요)\s*")
@@ -60,6 +65,64 @@ _BRACKET = re.compile(r"\[([^\]]+)\]")  # '급성 비인두염[감기]'의 [감�
 _MALIG = re.compile(r"^(.+?)의?악성신생물")
 
 
+_TERMS_FILE = Path(__file__).resolve().parents[1] / "data/dx_terms.json"
+# '합병증이 없는 대상포진', '미만성 고이터를 동반한 갑상선독증', '무배란과 관련된 여성불임': 꾸미는 말 뒤의 병명
+_LEAD = re.compile(r"^.*(?:없는|않는|않은|동반한|동반된|관련된|의한|인한|따른|있는)\s*(?=[가-힣])")
+_MOD2 = re.compile(r"^(?:특발성|재발성|비기질성|순수|혼합성|전신성|신장\s*기원의|소아기|기타\s*명시된|명시된)\s*")
+# 찾은 말이 다른 병명의 일부이면 그 병으로 보지 않는다: 폐동맥고혈압(고혈압 아님), 편두통(두통 아님), 하지불안(불안 아님)
+_NOT_BEFORE = {"고혈압": "폐동맥|폐|문맥|안|두개내", "두통": "편", "불안": "하지", "위염": "주", "장염": "대|결", "결핵": "비", "부종": "황반|뇌|점막", "방광염": "간질", "말초신경병증": "당뇨병", "다발신경병증": "당뇨병", "말초신경장애": "당뇨병", "신경병증": "당뇨병", "우울장애": "", "통증": "", "동통": "",
+               "당뇨병": "비", "호지킨림프종": "비"}
+_ASCII = re.compile(r"[A-Za-z]")
+_SAME = [(re.compile(r"간질(?!성|폐|방광|신)"), "뇌전증"), (re.compile(r"류마티(?:양|스양|스성|성)"), "류마티스"), (re.compile(r"샘(?=암|기능|비대|종|염|질환|중독|절제)"), "선"),
+         (re.compile(r"콩팥"), "신장"), (re.compile(r"헌팅턴"), "헌팅톤"), (re.compile(r"알콜"), "알코올"), (re.compile(r"트리글리세리드"), "트리글리세라이드")]
+
+
+def norm(text: str) -> str:
+    """표기 차이를 없앤 비교용 글자. '강직성 척추염'과 '강직척추염', '손ㆍ발톱'과 '손발톱', '간질'과 '뇌전증'을 같게 본다. 화면에는 쓰지 않는다."""
+    t = re.sub(r"[\s·ㆍ・‧\-‐–]+", "", text or "")
+    t = re.sub(r"\((?:HIV|AIDS|[A-Za-z0-9,. ]+)\)", "", t)  # '만성골수성백혈병(CML)'처럼 가운데 낀 영문 약어
+    for rx, to in _SAME:
+        t = rx.sub(to, t)
+    return re.sub(r"(?<=[가-힣])성(?=[가-힣])", "", t)
+
+
+@lru_cache(maxsize=1)
+def _code_terms() -> dict[str, list[str]]:
+    try:
+        return json.loads(_TERMS_FILE.read_text(encoding="utf-8"))["terms"]
+    except (OSError, ValueError, KeyError):  # 표가 없으면 병명 글자만으로 찾는다
+        return {}
+
+
+def code_terms(code: str | None) -> list[str]:
+    """질병분류기호로 찾을 말. 표에 있는 가장 자세한 코드의 말만 쓴다(간내 담관암 C22.1에 간암 C22의 말을 쓰지 않는다).
+    당뇨병(E10~E14)은 합병증 코드에도 당뇨병 약을 쓰므로 앞 세 자리의 말을 함께 쓴다."""
+    c = re.sub(r"[^A-Z0-9]", "", (code or "").upper())
+    if not re.match(r"^[A-Z]\d{2}", c):
+        return []
+    c = c[:3] + ("." + c[3:] if len(c) > 3 else "")
+    table, out = _code_terms(), []
+    for k in [c[:n] for n in range(len(c), 2, -1)]:
+        out += [t for t in table.get(k, []) if t not in out]
+        if out and not re.match(r"^E1[0-4]", c):
+            break
+    return out
+
+
+def _tail_terms(raw: str | None) -> list[str]:
+    """꾸미는 말을 떼고 남은 병명."""
+    n = _PAREN.sub("", _BRACKET.sub("", raw or "")).strip()
+    out: list[str] = []
+    cut = _LEAD.sub("", n).strip()
+    for v in (cut, n):
+        for _ in range(3):
+            v = _MOD2.sub("", _MOD.sub("", v)).strip()
+        v = re.sub(r"\s+", "", v)
+        if len(v) >= 2 and v not in out:
+            out.append(v)
+    return out
+
+
 def core_terms(dx: dict) -> list[str]:
     """병명(서류 글자·공식 병명)에서 꾸밈말을 빼고 찾을 말을 만든다."""
     out: list[str] = []
@@ -83,19 +146,28 @@ def core_terms(dx: dict) -> list[str]:
             for t in terms + [re.sub(r"\s+", "", a) for a in alias]:
                 if t not in out:
                     out.append(t)
-    return out
+    extra = code_terms(dx.get("kcd_code"))
+    for raw in (dx.get("name"), dx.get("kcd_name")):
+        n = re.sub(r"\s+", "", _BRACKET.sub("", _PAREN.sub("", raw or "")))
+        if _LEAD.match(raw or "") or _MOD2.match(_MOD.sub("", (raw or "").strip())):
+            extra += [t for t in _tail_terms(raw) if t != n and not t.endswith("신생물")]
+    return out + [t for t in dict.fromkeys(extra) if t not in out]
+
+
+@lru_cache(maxsize=4096)
+def _term_re(term: str) -> re.Pattern:
+    t = norm(term)
+    if _ASCII.match(t):  # CML·ALL 같은 영문 약어는 다른 낱말의 일부가 아닐 때만
+        return re.compile(rf"(?<![A-Za-z]){re.escape(t)}(?![A-Za-z])", re.I)
+    head = "".join(f"(?<!{x})" for x in _NOT_BEFORE.get(term, "").split("|") if x)
+    if term.startswith("위"):  # 주위염(관절주위염·치주위염)은 위염이 아니다
+        head += "(?<!주)"
+    return re.compile(head + re.escape(t))
 
 
 def _has_term(text: str, term: str) -> bool:
-    """핵심어가 다른 병명의 일부(관절주위염의 '위염' 등)가 아니라 그 병명으로 들어 있는지 본다."""
-    start = 0
-    while True:
-        i = text.find(term, start)
-        if i < 0:
-            return False
-        if not (term.startswith("위") and i > 0 and text[i - 1] == "주"):  # 주위염(관절주위염·치주위염)은 위염이 아니다
-            return True
-        start = i + 1
+    """핵심어가 다른 병명의 일부(관절주위염의 '위염' 등)가 아니라 그 병명으로 들어 있는지 본다. text는 norm을 거친 글자."""
+    return bool(term) and bool(_term_re(term).search(text))
 
 
 def efficacy_sentences(ee: str | None, terms: list[str], limit: int = 3) -> list[str]:
@@ -105,7 +177,7 @@ def efficacy_sentences(ee: str | None, terms: list[str], limit: int = 3) -> list
     found: list[str] = []
     for s in _SPLIT.split(ee):
         s = (s or "").strip()
-        if 2 <= len(s) <= 600 and any(_has_term(s.replace(" ", ""), t) for t in terms) and s not in found:
+        if 2 <= len(s) <= 1500 and s not in found and any(_has_term(ns, t) for ns in (norm(s),) for t in terms):
             found.append(s)
         if len(found) >= limit:
             break

@@ -15,6 +15,7 @@ from app.dependencies.security import CurrentUserId
 from app.services import alcohol_notes, easy_words, hira_cases, retrieval
 AI_EASY_CODES = {"GEN-DROWSY", "GEN-SIDEEFF", "GEN-PREG"}
 from app.services.dup_check import load_dups
+from app.services.permit_pairs import load_pairs
 from app.services.chat_builder import SUMMARY_AFTER, answer_emergency, answer_free, answer_pairs, answer_preset, build_summary, select_presets
 from app.services.chat_safety import MAX_LEN, PII_REFUSAL, classify, emergency_text, is_decision_question, route_topic
 from app.services.pii_mask import find_residual_pii, mask_lines
@@ -34,7 +35,6 @@ SELECT warning_type, sentence, life_flags, is_emergency
 """
 SQL_UD = "SELECT ud_doc_data AS ud, ee_doc_data AS ee FROM medicine_permit_detail WHERE item_seq = $1"
 SQL_NB = "SELECT nb_doc_data AS nb FROM medicine_permit_detail WHERE item_seq = $1"
-SQL_PAIRS = "SELECT * FROM fn_dur_pairs_for_items($1::text[])"
 SQL_DUR_TYPES = "SELECT DISTINCT dur_type FROM fn_dur_items_for_medicine($1::text)"
 
 
@@ -56,7 +56,7 @@ async def _answer(conn, code: str, items: list[dict]) -> dict:
     """버튼·키워드 질문의 답. 병용 질문만 DUR 조합을 따로 조회한다."""
     if code == "GEN-INTERACT":
         seqs = [i["item_seq"] for i in items]
-        pairs = await conn.execute_query_dict(SQL_PAIRS, [seqs]) if len(seqs) >= 2 else []
+        pairs = await load_pairs(conn, seqs, with_cond=True)
         return answer_pairs(items, pairs, await load_dups(conn, seqs))
     return answer_preset(code, items)
 
@@ -230,6 +230,18 @@ async def post_message(uid: CurrentUserId, session_id: uuid.UUID, body: MessageI
         if easy:
             ans["headline"] = ans["headline"].split("\n")[0] + "\n" + "\n".join(easy)
             ans["ai_generated"] = True
+    if not ans.get("ai_generated") and preset in ("GEN-DROWSY", "GEN-SIDEEFF") and ans["answer_status"] == "ANSWERED" and ans["citations"] and ans["headline"]:
+        # 12/25: AI를 쓰지 않아도 약마다 한 줄로 요약해 보여 준다(증상 이름만 원문에서 찾아 쉬운 말로)
+        from app.services.easy_rules import easy_symptoms
+        lines = []
+        for it in items:
+            nm = re.sub(r"\(.*$", "", it["item_name"]).strip()
+            q = [c["quoted_text"] for c in ans["citations"] if nm and nm in c["source_title"]]
+            sym = easy_symptoms(q) or (easy_symptoms([w["sentence"] for w in it.get("warnings") or [] if w["warning_type"] == "ADVERSE"]) if q and preset == "GEN-SIDEEFF" else None)
+            if sym:
+                lines.append(f"· {nm}: {sym} 같은 증상이 있으면 약사에게 물어보세요.")
+        if lines:
+            ans["headline"] = ans["headline"].split("\n")[0] + "\n" + "\n".join(lines)
     _t3 = time.perf_counter()
     u = await conn.execute_query_dict(
         "INSERT INTO chat_messages (session_id, role, input_mode, preset_code, content, pii_mask_counts) "

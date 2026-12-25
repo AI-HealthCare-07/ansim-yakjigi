@@ -114,6 +114,14 @@ def is_anticancer(class_no, class_name, atc_code=None) -> bool:
                 or str(atc_code or "").upper().startswith(ANTICANCER_ATC))
 
 
+# 다른 치료에 함께 처방하는 일이 많은 약: 소화기·영양·진해거담·해열진통·항히스타민 약과 일반의약품(12/25)
+ADJUNCT_CLASS = re.compile(r"^0?(?:114|141|22[0-9]|23[0-9]|31[0-9]|32[0-9])")
+
+
+def is_adjunct(class_no, specialty) -> bool:
+    return "일반" in str(specialty or "") or bool(ADJUNCT_CLASS.match(str(class_no or "").strip()))
+
+
 DUR_NO_TEXT = "식약처 고시에 있는 항목이에요. 구체적인 내용은 약사에게 확인해 주세요."  # 약사 확인 대상
 
 
@@ -236,7 +244,7 @@ def assemble_guide(items: list[dict], pairs: list[dict], skipped: list[dict] | N
             "dur_items": dur,
             "dur_no_text_note": DUR_NO_TEXT if any(not d["text"] and not d["remark"] for d in dur) else None,
             "dur_note": ("이 약은 식약처에 등록된 금기·주의 정보가 없어요. 다만 안전하다는 뜻은 아니에요." if not dur else None),
-            "status": it.get("status"), "added": bool(it.get("added")), "ingredient_match": bool(it.get("ingredient_match")), "anticancer": bool(it.get("anticancer")), "rare": bool(it.get("rare")), "severe": bool(it.get("severe")),
+            "status": it.get("status"), "added": bool(it.get("added")), "ingredient_match": bool(it.get("ingredient_match")), "anticancer": bool(it.get("anticancer")), "rare": bool(it.get("rare")), "severe": bool(it.get("severe")), "adjunct": bool(it.get("adjunct")),
             "approval": list(it.get("approval") or []),
             "alcohol": it.get("alcohol"),
         })
@@ -253,22 +261,27 @@ def assemble_guide(items: list[dict], pairs: list[dict], skipped: list[dict] | N
                               "article": sent.get("article"), "ref": it["warnings_ref"]})
     emergency = emergency[:3]
     name_of = {it["item_seq"]: it["item_name"] for it in items}
-    out_pairs = []
+    out_pairs, out_checks = [], []  # 금기 조합 / 용량·환자 조건이 붙어 확인이 필요한 조합
     seen_pairs = set()
     for p in pairs:
         key = (frozenset((p["item_seq_a"], p["item_seq_b"])), (p.get("prohbt_content") or "").strip())
         if key in seen_pairs:  # (A,B)와 (B,A)로 두 번 들어온 같은 조합은 한 번만 보여 준다
             continue
         seen_pairs.add(key)
-        ref = cites.add("DUR_PAIR", "식약처 고시 의약품 적정사용(DUR) 정보 – 함께 복용 금기", _fmt_date(p.get("notification_date")))
-        out_pairs.append({"drug_a": name_of.get(p["item_seq_a"], p["item_seq_a"]),
+        permit = p.get("source") == "PERMIT"  # DUR 자료에는 없고 허가 문서에 금기로 적힌 조합(12/25)
+        ref = (cites.add("PERMIT_WARNING", f"식약처 의약품 제품 허가정보 – {name_of.get(p['item_seq_a'], '')} – 사용상의 주의사항", None, p.get("prohbt_content")) if permit
+               else cites.add("DUR_PAIR", "식약처 고시 의약품 적정사용(DUR) 정보 – 함께 복용 금기", _fmt_date(p.get("notification_date"))))
+        (out_checks if p.get("cond") else out_pairs).append({"drug_a": name_of.get(p["item_seq_a"], p["item_seq_a"]),
                           "drug_b": name_of.get(p["item_seq_b"], p["item_seq_b"]),
                           "text": (p.get("prohbt_content") or "").strip() or None,
-                          "remark": (p.get("remark") or "").strip() or None, "ref": ref})
+                          "remark": (p.get("remark") or "").strip() or None, "ref": ref, "source": "PERMIT" if permit else "DUR"})
     ask = []
     for p in out_pairs:
         ask.append({"question": f"{p['drug_a']}{_josa(p['drug_a'], '과', '와')} {p['drug_b']}{_josa(p['drug_b'], '을', '를')} 함께 먹어도 되나요?",
-                    "reason": "식약처에 함께 먹으면 안 되는 조합으로 등록되어 있어요.", "level": "BAN"})
+                    "reason": ("약의 허가 문서에 함께 쓰지 말라고 적혀 있어요." if p["source"] == "PERMIT" else "식약처에 함께 먹으면 안 되는 조합으로 등록되어 있어요."), "level": "BAN"})
+    for p in out_checks:
+        ask.append({"question": f"{p['drug_a']}{_josa(p['drug_a'], '과', '와')} {p['drug_b']}{_josa(p['drug_b'], '은', '는')} 지금 용량으로 함께 먹어도 되나요?",
+                    "reason": "약의 허가 문서에 용량이나 환자 상태에 따라 함께 쓰지 말라는 내용이 있어요.", "level": "DUP"})
     out_dups = []
     for d in dups or []:  # 같은 성분·같은 효능군: 공식 자료에 올라 있는 것만(dup_check)
         if d.get("kind") == "SAMEDRUG":  # 같은 약이 서로 다른 서류(또는 직접 추가)에 또 올라 있음 = 중복 처방 확인(하나로 합치지 않는다)
@@ -307,8 +320,23 @@ def assemble_guide(items: list[dict], pairs: list[dict], skipped: list[dict] | N
         "emergency_notice": EMERGENCY_NOTICE, "disclaimer": DISCLAIMER, "service_scope": SERVICE_SCOPE,
         "off_label_note": OFF_LABEL_NOTE, "check_scope_notes": CHECK_SCOPE_NOTES,
         "emergency_items": emergency, "other_meds_question": OTHER_MEDS_QUESTION,
-        "items": out_items, "pairs": out_pairs, "dup_groups": out_dups, "skipped": skipped or [],
+        "items": out_items, "pairs": out_pairs, "pair_checks": out_checks, "dup_groups": out_dups, "skipped": skipped or [],
         "pairs_note": None if out_pairs else ("함께 먹으면 안 된다고 등록된 조합은 없어요. 다만 안전하다는 뜻은 아니에요." if out_dups else NO_ALERT),
         "ask_professional": ask,
         "citations": cites.items,
     }
+
+
+def drop_keep_taking(g: dict) -> dict:
+    """함께 먹으면 안 되는 약에는 '임의로 복용을 중단하지 마세요'를 붙이지 않는다. 금기 약을 계속 드시라는 말로 읽힐 수 있다(12/25)."""
+    ban = {n for p in g.get("pairs") or [] for n in (p["drug_a"], p["drug_b"])}
+    if not ban:
+        return g
+    cut = lambda t: (t or "").replace(approval_status.STOP, "").strip()  # noqa: E731
+    for n in g.get("approval_notes") or []:
+        if ban & set(n.get("drugs") or []):
+            n["text"] = cut(n["text"])
+    if g.get("approval_banner"):
+        g["approval_banner"] = cut(g["approval_banner"])
+    g["off_label_note"] = cut(g.get("off_label_note"))
+    return g

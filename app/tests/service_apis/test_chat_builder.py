@@ -68,8 +68,8 @@ def test_meal_and_alcohol_decisions():
              {"item_name": "다", "timing_text": None, "ud": [], "warnings": []}]
     h = answer_preset("GEN-HOWTO", items)["headline"].splitlines()[1:]  # 첫 줄은 호칭 안내
     assert "처방전 기준 식후 30분" in h[0] and "식전" in h[1] and "약사에게 문의" in h[2]
-    a = answer_preset("GEN-ALCOHOL", items)["headline"].splitlines()[1:]
-    assert "술은 피하세요" in a[0] and "약사에게 확인" in a[1] and "약사에게 문의" in a[2]
+    a = answer_preset("GEN-ALCOHOL", items)["headline"].splitlines()
+    assert "술은 피하세요" in a[0] and "약사에게 문의" in a[1] and "약사에게 문의" in a[2]
     assert "마셔도 된다" not in " ".join(a)
 
 

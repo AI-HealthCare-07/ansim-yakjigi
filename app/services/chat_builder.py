@@ -184,6 +184,8 @@ def answer_preset(code: str, items: list[dict]) -> dict:
         return _result("ANSWERED", "병원·약국에서 물어볼 질문을 정리했어요. 답변은 의사·약사에게 확인해 주세요.",
                        visit=VISIT_QUESTIONS[code], headline=_call(ban) if ban else None)
     if code == "GEN-EFFICACY":
+        from app.services.easy_rules import easy_use  # 첫 화면에는 쉬운 말 한 줄, 원문은 '근거'에(12/25)
+        easy_lines = [f"{PAREN_RE.sub('', it['item_name']).strip()}: {u}" for it in items if (u := easy_use(" ".join(it.get("ee") or [])))]
         cites, lines = [], []
         found = 0
         for it in items:
@@ -197,7 +199,7 @@ def answer_preset(code: str, items: list[dict]) -> dict:
                 lines.append(f"{it['item_name']}: 허가 문서에서 효능·효과 문구를 찾지 못했어요. 약사에게 확인하세요.")
         if not found:
             return _result("NO_EVIDENCE", NO_EVIDENCE, follow=["GEN-HOWTO"], headline="이 질문은 허가 문서에서 확인할 수 없어요. 약사에게 물어보세요.")
-        return _result("ANSWERED", "\n".join(lines), cites=cites, follow=["GEN-HOWTO", "GEN-SIDEEFF"], headline=HEADLINES["GEN-EFFICACY"])
+        return _result("ANSWERED", "\n".join(lines), cites=cites, follow=["GEN-HOWTO", "GEN-SIDEEFF"], headline="\n".join([*easy_lines, "처방받은 이유는 처방한 의사나 조제한 약사에게 물어보세요."]) if easy_lines else HEADLINES["GEN-EFFICACY"])
     if code in ("GEN-HOWTO", "GEN-ALCOHOL"):
         return answer_decision(code, items)
     if code == "GEN-HOWTO":
@@ -323,37 +325,53 @@ def meal_decision(it: dict) -> tuple[str, list[str], list[str]]:
     return f"{name}: 처방전에 식사 기준이 적혀 있지 않아요. {ASK_PHARM}", [], []
 
 
-def alcohol_decision(it: dict) -> tuple[str, list[str]]:
-    """12/24: 허가 문서의 주의사항 전체(경고·금기·신중 투여·상호작용 포함)에서 술에 관한 원문을 찾는다."""
-    a = it.get("alcohol") or alcohol_notes.summary(None, it.get("warnings"), MAX_SENTENCES_PER_ITEM)
-    return f"{it['item_name']}: {a['head']}", list(a["sentences"])
+def answer_alcohol(items: list[dict]) -> dict:
+    """첫 화면은 약을 같은 답끼리 묶어 한 줄씩(12/25). 자세한 안내와 원문은 '근거'에 둔다.
+    12/24: 허가 문서의 주의사항 전체(경고·금기·신중 투여·상호작용 포함)에서 술에 관한 원문을 찾는다."""
+    groups: dict[str, list[str]] = {}
+    cites, evidence = [], []
+    for kind in alcohol_notes.SHORT:  # 피하라는 약을 맨 위에
+        for it in items:
+            a = it.get("alcohol") or alcohol_notes.summary(None, it.get("warnings"), MAX_SENTENCES_PER_ITEM)
+            if a["kind"] != kind:
+                continue
+            groups.setdefault(alcohol_notes.SHORT[kind], []).append(PAREN_RE.sub("", it["item_name"]).strip())
+            refs = " ".join(f"[{_cite(cites, it['item_name'], q, SOURCE_PREFIX)}]" for q in a["sentences"])
+            evidence.append(" ".join([f"{it['item_name']}: {a['head']}", *a["sentences"], refs]).strip())
+    head = [f"{', '.join(names)}: {text}" for text, names in groups.items()]
+    ask = [n for text, names in groups.items() if text != alcohol_notes.SHORT["AVOID"] for n in names]
+    return _result("ANSWERED", "\n".join(evidence), cites=cites, follow=["GEN-DROWSY", "GEN-SIDEEFF"], headline="\n".join(head),
+                   visit=[f"{', '.join(ask)}: 복용 중에 술을 마셔도 되는지 알려 주세요."] if ask else None)
 
 
 def answer_decision(code: str, items: list[dict]) -> dict:
+    if code == "GEN-ALCOHOL":
+        return answer_alcohol(items)
     cites, evidence, heads = [], [], []
     for it in items:
-        if code == "GEN-ALCOHOL":
-            head, sents = alcohol_decision(it)
-            quotes = sents
-            ev = [f"{it['item_name']}: {x}" for x in sents]
-        else:
-            head, ev, quotes = meal_decision(it)
+        head, ev, quotes = meal_decision(it)
         heads.append(head)
         easy_txt = it.get("easy_use") or ""
         refs = " ".join(f"[{_cite(cites, it['item_name'], q, EASY_PREFIX if q in easy_txt else SOURCE_PREFIX)}]" for q in quotes)
         if ev:
             evidence.append(" ".join(ev) + (" " + refs if refs else ""))
-    follow = ["GEN-DROWSY", "GEN-SIDEEFF"] if code == "GEN-ALCOHOL" else ["GEN-SIDEEFF"]
     # 약사 문의로 끝나는 약은 바로 물어볼 질문을 만들어 준다(답이 아니라 질문만)
     ask = [it["item_name"] for it, h in zip(items, heads) if ASK_PHARM in h]
-    topic = "복용 중에 술을 마셔도 되는지" if code == "GEN-ALCOHOL" else "식사 전에 먹는지, 후에 먹는지"
-    visit = [f"{n}: {topic} 알려 주세요." for n in ask] or None
-    return _result("ANSWERED", "\n".join(evidence) or "근거로 보여 줄 문장이 없어요.", cites=cites, follow=follow,
+    visit = [f"{n}: 식사 전에 먹는지, 후에 먹는지 알려 주세요." for n in ask] or None
+    return _result("ANSWERED", "\n".join(evidence) or "근거로 보여 줄 문장이 없어요.", cites=cites, follow=["GEN-SIDEEFF"],
                    headline=_call("약마다 허가 문서를 확인한 결과예요.") + "\n" + "\n".join(heads), visit=visit)
 
 
 def answer_pairs(items: list[dict], pairs: list[dict], dups: list[dict] | None = None) -> dict:
-    res = _answer_pairs(items, pairs, dups)
+    checks = [p for p in pairs or [] if p.get("cond")]  # 용량·환자 조건이 붙은 허가 문서 문장: 금기로 단정하지 않는다
+    res = _answer_pairs(items, [p for p in pairs or [] if not p.get("cond")], dups)
+    if checks:
+        from app.services.guide_builder import _josa
+        nm = {i["item_seq"]: PAREN_RE.sub("", i["item_name"]).strip() for i in items}
+        for p in checks:
+            a, b = nm.get(p["item_seq_a"], ""), nm.get(p["item_seq_b"], "")
+            res["headline"] = (res["headline"] or "") + f"\n{a}{_josa(a, '과', '와')} {b}{_josa(b, '은', '는')} 용량이나 환자 상태에 따라 함께 쓰지 말라는 내용이 허가 문서에 있어요. 의사나 약사에게 확인하세요."
+            res["visit_questions"] = (res["visit_questions"] or []) + [f"{a}{_josa(a, '과', '와')} {b}{_josa(b, '은', '는')} 지금 용량으로 함께 먹어도 되나요?"]
     n0 = len((res["headline"] or "").split("\n")) if res.get("headline") else 0
     lv = list(res.get("headline_levels") or [])
     lv += [None] * (n0 - len(lv))
@@ -403,9 +421,10 @@ def _answer_pairs(items: list[dict], pairs: list[dict], dups: list[dict] | None 
         seen.add(key)
         a, b = name.get(p["item_seq_a"], p["item_seq_a"]), name.get(p["item_seq_b"], p["item_seq_b"])
         quoted = (p.get("prohbt_content") or "").strip() or "식약처 고시에 함께 먹으면 안 되는 조합으로 등록되어 있어요."
-        n = _cite(cites, f"함께 복용 금기 ({a} + {b})", quoted, prefix="식약처 고시 의약품 적정사용(DUR) 정보 – ")
-        lines.append(f"· {a} + {b}: 함께 먹으면 안 되는 조합으로 등록되어 있어요. [{n}]")
-        vq.insert(len([q for q in vq if q.startswith("⚠ ")]), f"⚠ {a}{_josa(a, '과', '와')} {b}{_josa(b, '을', '를')} 함께 먹어도 되나요? (식약처 금기 조합으로 등록되어 있다고 해요)")  # 금기 질문은 맨 앞(응급 질문처럼 우선)
+        permit = p.get("source") == "PERMIT"
+        n = _cite(cites, f"함께 복용 금기 ({a} + {b})", quoted, prefix="식약처 의약품 제품 허가정보 – 사용상의 주의사항 – " if permit else "식약처 고시 의약품 적정사용(DUR) 정보 – ")
+        lines.append(f"· {a} + {b}: " + ("약의 허가 문서에 함께 쓰지 말라고 적혀 있어요." if permit else "함께 먹으면 안 되는 조합으로 등록되어 있어요.") + f" [{n}]")
+        vq.insert(len([q for q in vq if q.startswith("⚠ ")]), f"⚠ {a}{_josa(a, '과', '와')} {b}{_josa(b, '을', '를')} 함께 먹어도 되나요? ({'허가 문서에 함께 쓰지 말라고 적혀 있다고 해요' if permit else '식약처 금기 조합으로 등록되어 있다고 해요'})")  # 금기 질문은 맨 앞(응급 질문처럼 우선)
     names = [ln.split(":")[0].lstrip("· ") for ln in lines]  # 어떤 약끼리인지 첫 화면에서 바로 보이게
     dup_names = []
     for d in dups:  # 같은 성분·같은 효능군: 공식 자료에 올라 있는 것만

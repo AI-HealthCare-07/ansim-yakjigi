@@ -1,0 +1,9 @@
+/* 레몬 셔벗 + 흰 카드(12/24 결정). 확정되면 app/static/review.html에 옮긴다. 응급·병명 확인·질문 모음은 노란 바탕과 겹치지 않게 바꾼다. */
+:root{--bg:#FFFDE0;--mint:#FFFFFF;--main:#FFF06A;--mainink:#1B232B;--ink:#1F2A35;--line:#DDD8C2;--edge:#8E850F;--mqbg:#FFFFFF;--mqedge:#8E850F;--mqline:#FFF06A}
+.card{border:1.5px solid #EFE48A}.card.warn{border-left:6px solid var(--warn)}.card.ans{background:#FFFFFF;border:1.5px solid var(--edge);animation:none}
+.btn:not(.sub){border:1.5px solid var(--edge)}.btn.sub{background:#FFFFFF;border:1.5px solid #B9B4A3}.acctm summary{background:#FFFFFF;border-color:#B9B4A3}
+.stephead li{color:#4A5560}.stephead li.on{background:var(--main);color:#1B232B;border-color:var(--edge)}.stephead li.done{color:#4F3F00;border-color:var(--edge)}
+.tag{background:#FFFDE0}.cs{background:#FCFBF3}.optnote{background:#FFFDE0;border-left-color:var(--edge)}.cand{background:#FFFFFF}.cand.on{outline-color:var(--edge)}
+.gloss{color:#5F4A00}.newb{background:var(--main);color:#1B232B;border:1px solid var(--edge)}#careBanner{border-color:var(--edge)!important}
+.emerg,.sent.lvem{background:#C62828;color:#FFFFFF;border-color:#8E1B1B}
+.sent.lvdx{background:#FFFFFF;border-color:#7A5C00}mark.dxhl{background:#FFE27A;text-decoration-color:#7A5C00}

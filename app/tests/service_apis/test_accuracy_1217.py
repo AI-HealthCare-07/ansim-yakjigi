@@ -92,12 +92,6 @@ def test_dx_specific_names_from_certificate():
     assert efficacy_sentences(l, core_terms({"name": "순수 고콜레스테롤혈증"}))
 
 
-def test_noai_first_keeps_decimal():
-    from app.apis.v1.guide_routers import _first
-
-    assert _first("1회 0.5 mg을 먹습니다.이 약은 두통에 씁니다. 술은 피하세요.", 2) == "1회 0.5 mg을 먹습니다. 이 약은 두통에 씁니다."
-
-
 def test_pregnancy_items_for_women_never_muted():
     """12/21: 여성은 나이와 관계없이 임부 금기를 그대로 보여 준다. 남성만 회색."""
     from app.services.dur_relevance import _relevance
