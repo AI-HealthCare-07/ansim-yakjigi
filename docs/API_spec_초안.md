@@ -1,9 +1,10 @@
-# 안심약지기 - 복약이 API 명세서
+# 안심 약지기 - 복약이 API 명세서
 
 > 기준: 요구사항 정의서(261125), `infra/db/schema.sql`, `docs/ERD_초안.md`, `docs/wireframe_5screens_초안.md`, `docs/privacy_policy_draft.md`, `docs/review/decision_log_261125.md`
 > 261125 수정: 기획 검토 결정(D-01~D-24, F·S·W·PR·P 항목) 반영. 바뀐 엔드포인트는 **8장 변경 사항**이 각 절보다 우선합니다.
 > 261206 수정: 12/4 초기 모델 시연 코드(`app/apis/v1`) 기준 **구현 상태 대조**를 10장에 추가했습니다. **10장이 앞 장들보다 우선**하며, 1~9장의 설계(번호 A1~S1)는 목표 설계로 유지합니다.
 > 백엔드: FastAPI + Pydantic / 라우터: `app/routers/{auth, documents, drugs, guides, chat, system}`
+> 261225 수정: 12/24 배포본(main, #108)과 최종 대조했습니다. **15장이 앞 장들보다 우선**하며, 15-1에 구현된 전체 목록이 있습니다.
 > 형식: OT 자료집 「기획 문서 안내 2」의 API 명세서 구성(API 개요 → 요청 → 응답)을 따릅니다.
 
 ---
@@ -600,7 +601,7 @@
                 "ask_professional": [ {"text": "와파린과 쎄레브렉스를 함께 먹어도 되는지 확인해 주세요.", "refs": [4]} ] },
   "citations": [ { "ref_no": 1, "source_kind": "MEDICINE_TEXT", "source_title": "식약처 의약품 제품 허가정보 – 와파린정2밀리그램",
                    "quoted_text": "…", "base_date": "2026-11-20", "source_url": null } ],
-  "export_label": "[안심약지기 · AI 작성] 이 내용은 생성형 AI가 공식 자료를 바탕으로 작성한 참고 정보입니다.",
+  "export_label": "[안심 약지기 · AI 작성] 이 내용은 생성형 AI가 공식 자료를 바탕으로 작성한 참고 정보입니다.",
   "feedback": { "my_rating": null }, "is_stale": false }
 ```
 
@@ -780,7 +781,7 @@
 { "message_id": 510, "ai_generated": true,
   "visit_questions": [ "다른 병원에서 받은 혈압약도 먹고 있는데 지금 약과 함께 먹어도 괜찮은지 확인해 주세요.",
                        "와파린을 먹는 동안 피해야 할 약이나 음식이 있는지 알려 주세요." ],
-  "export_label": "[안심약지기 · AI 작성] 이 내용은 생성형 AI가 공식 자료를 바탕으로 작성한 참고 정보입니다.",
+  "export_label": "[안심 약지기 · AI 작성] 이 내용은 생성형 AI가 공식 자료를 바탕으로 작성한 참고 정보입니다.",
   "disclaimer": "이 내용은 …" }
 ```
 
@@ -1006,7 +1007,7 @@
 | 4 | ◆ 사전승인 | 승인을 따로 확인할 수 있는 약(`approval_check_drugs`) | 연한 파랑(#E3F2FD) |
 | 5 | ◈ 병명 확인 | 서류 병명과 약 효능 연결(`dx-match`) | 연노랑(#FFF9D6) |
 | — | 참고용(회색) | 해당하지 않는 항목(남성 회원의 임부 금기 등) | 회색 |
-| — | 복약 상담 답변 | 챗봇 답변 카드("안심약지기 답변", `✔ 새 답변` 배지 8초) | 연한 민트(#F0FBF7) |
+| — | 복약 상담 답변 | 챗봇 답변 카드("안심 약지기 답변", `✔ 새 답변` 배지 8초) | 연한 민트(#F0FBF7) |
 
 ### 10-5. 오류 응답
 설계 0-3의 코드를 따릅니다. 챗봇은 대화방·문서를 못 찾으면 404 `NOT_FOUND`를 돌려줍니다.
@@ -1113,3 +1114,99 @@
 | GET | `/reports/mine` | — | 최근 50건 `{reports: [{report_id, kind_label, drug_name, content, status_label, created_at}]}`. 처리 상태: 접수·확인 중·수정함·원문과 같음 |
 
 화면 배치: 안내서·복약 시간표·복약 상담 화면 맨 아래 작은 글씨 링크(의약품 정보 오류 신고), 계정 메뉴 '내 정보·고객센터 → 서비스 불편 신고'(서비스 불편만 접수, 처리 상태 조회). '의약품 부작용 신고 방법 보기'는 약 화면(안내서·시간표·상담) 아래와 의약품 정보 오류 신고 창 아래에만 둔다. 처리 상태 목록은 보낸 신고가 있을 때만 보인다.
+
+## 15. 12/25 최종 대조 (12/24 배포본 기준, 이 장이 앞 장보다 우선)
+운영에 배포된 코드(main, #108)의 엔드포인트를 이 명세와 맞춰 보았다. 명세에 없던 것은 `POST /documents/{document_id}/ai-consent`와 12/24에 추가한 `/home` 2개이다.
+
+### 15-1. 구현된 엔드포인트 전체 (49개, 접두어 `/api/v1`)
+
+| 방식 | 경로 |
+|---|---|
+| POST | `/auth/signup` |
+| POST | `/auth/login` |
+| GET | `/auth/token/refresh` |
+| POST | `/auth/logout` |
+| POST | `/care/links` |
+| POST | `/care/share-codes` |
+| POST | `/care/share-codes/accept` |
+| GET | `/care/links` |
+| DELETE | `/care/links/{link_id}` |
+| PATCH | `/care/subjects/{subject_id}` |
+| GET | `/care/my-access-logs` |
+| GET | `/care/subjects/{subject_id}/access-logs` |
+| GET | `/care/subjects/{subject_id}/documents` |
+| POST | `/chat/sessions` |
+| POST | `/chat/sessions/{session_id}/messages` |
+| POST | `/documents` |
+| POST | `/documents/{document_id}/structure` |
+| PATCH | `/documents/{document_id}/diagnoses` |
+| GET | `/documents/{document_id}/same-person/{other_id}` |
+| GET | `/documents/{document_id}/member-check` |
+| POST | `/documents/{document_id}/owner-check` |
+| GET | `/documents/member-info` |
+| GET | `/documents/{document_id}/same-rx/{other_id}` |
+| POST | `/documents/{document_id}/ai-consent` |
+| GET | `/documents/{document_id}/guide` |
+| POST | `/documents/{document_id}/guide` |
+| GET | `/documents/{document_id}/guide/easy` |
+| POST | `/documents/{document_id}/guide/easy` |
+| GET | `/documents/{document_id}/schedule` |
+| POST | `/documents/{document_id}/schedule` |
+| POST | `/documents/guide/dx-notes` |
+| POST | `/documents/guide/dx-match` |
+| GET | `/home/manifest.json` |
+| GET | `/home/{name}` |
+| DELETE | `/documents/{document_id}` |
+| DELETE | `/users/me/health-consent` |
+| POST | `/users/me/withdrawal` |
+| POST | `/reports` |
+| GET | `/reports/mine` |
+| GET | `/documents/{document_id}/items` |
+| PATCH | `/documents/{document_id}/items/{item_id}` |
+| POST | `/documents/{document_id}/items/{item_id}/reread` |
+| GET | `/drugs/search` |
+| PUT | `/documents/{document_id}/confirmation` |
+| GET | `/users/me` |
+| PATCH | `/users/me` |
+| POST | `/auth/verify/start` |
+| POST | `/auth/verify/confirm` |
+| GET | `/auth/verify/mode` |
+
+화면 주소(접두어 없음): `/app`(서비스 화면), `/privacy`(개인정보 처리방침), `/terms`(이용약관).
+
+### 15-2. 추가된 엔드포인트
+
+| 방식 | 경로 | 용도 | 입력 | 응답·비고 |
+|---|---|---|---|---|
+| POST | `/documents/{document_id}/ai-consent` | 안내서·복약 상담 중에 AI 서비스 이용 동의를 하거나 철회 | 본문 `agree`(true·false) | `{"ai": true·false}`. 동의 기록은 고치지 않고 `consent_logs`에 새 행(AGREE·WITHDRAW)으로 쌓는다. 이미 끝난 서류 읽기는 다시 하지 않는다. 본인 서류가 아니면 404 |
+| GET | `/home/manifest.json` | 홈 화면에 추가할 때 쓰는 이름·색·아이콘 설정 | 없음 | 로그인 불필요, 개인정보 없음 |
+| GET | `/home/{name}` | 홈 화면 아이콘 | `icon-180.png`, `icon-192.png`, `icon-512.png`, `icon-mask-512.png` | PNG. 그 밖의 이름은 404 |
+
+### 15-3. 안내서 응답 변경 (`GET·POST /documents/{document_id}/guide`)
+
+| 필드 | 내용 |
+|---|---|
+| `approval_banner` | 안내서 맨 위 확인 안내 한 문장. 없으면 `null` |
+| `approval_notes[]` | 허가·승인 확인 안내. `category`, `title`, `text`, `drugs[]`, 선택 필드 `efficacy[]`(허가 효능 원문), `dx_names[]`(서류 병명), `cases[]`(심평원 사례 원문), `result`, `upload_dx` |
+| `items[].warnings[]` | 허가 문서의 '경고' 항목(`ALERT`)을 맨 앞에 추가 |
+| `items[].alcohol` | 술에 관한 허가 문서 원문. `kind`, `head`(안내 문장), `sentences[]`(원문 최대 3개) |
+| `items[].severe` | 면역억제제 등 중증질환 약 여부 |
+
+`approval_notes[].category` 값:
+
+| 값 | 나오는 경우 |
+|---|---|
+| `REGIMEN` | 항암제 요법을 심평원 공고·인정·불승인 자료와 대조한 결과. 불승인 사례가 있거나 조합을 찾지 못하면 `approval_banner`도 표시 |
+| `CONFIRM` | 승인 절차가 있는 약인데 서류의 병명을 허가 효능에서 찾지 못함 |
+| `CONFIRM_NODX` | 승인 절차가 있는 약인데 병명이 적힌 서류가 없음 |
+| `CHECK_ONCE` | 승인 절차가 있는 약이고 병명이 허가 효능에 있음 |
+| `CHECK_SEVERE` | 중증질환 약이고 병명이 허가 효능에 있음 |
+| `OFFLABEL` | 그 밖의 약에서 서류의 병명을 허가 효능에서 찾지 못함 |
+
+- 승인 여부는 판정하지 않는다. 심평원 사례는 신청 당시의 결과이며 현재 미승인을 뜻하지 않는다.
+- 병명 대조는 글자 찾기이다. 나이 조건(예: "성인")과 치료 단계는 대조하지 않는다.
+
+### 15-4. 복약 상담 변경 (`POST /chat/sessions/{session_id}/messages`)
+- 술 질문은 허가 문서의 주의사항 전체에서 근거를 찾는다. 문구가 없어도 안전하다는 뜻은 아니라고 답한다.
+- 임신 질문은 식약처 임부 금기 여부를 첫 문장에서 알린다.
+- 문장 찾기 모델을 불러오지 못하면 500 오류 대신 "확인할 수 없어요"로 답한다.

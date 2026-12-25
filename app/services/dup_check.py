@@ -13,6 +13,15 @@ log = logging.getLogger(__name__)
 
 SQL_EFFECT = ("SELECT item_seq, effect_name FROM dur_api_items WHERE dur_type = '효능군중복' "
               "AND item_seq = ANY($1::text[]) AND effect_name IS NOT NULL AND effect_name <> ''")
+# 품목번호로 등록되지 않은 새 품목은 같은 성분(식약처 주성분 코드)의 효능군을 쓴다(12/25: 란사톤캡슐이 빠져 위산분비억제제 중복을 놓침)
+# 허가 문서는 '란소프라졸과립'처럼 원료의 모양까지 적고 M코드도 달라, 코드가 같거나 모양을 뗀 성분 이름이 같으면 같은 성분으로 본다
+_BASE = r"regexp_replace(%s, '^\[M[0-9]+\]|(장용성?|제피|서방성?|코팅|분무건조)?(과립|펠렛|펠릿|분산체|고체분산체|미분화|분말).*$|[(].*$|\s.*$', '', 'g')"
+SQL_EFFECT_INGR = rf"""SELECT DISTINCT p.item_seq::text AS item_seq, a.effect_name
+  FROM medicine_permit_detail p
+  JOIN dur_api_items a ON (substring(a.main_ingr from '\[(M[0-9]+)\]') = substring(p.main_item_ingr from '\[(M[0-9]+)\]')
+                           OR ({_BASE % 'a.main_ingr'} = {_BASE % 'p.main_item_ingr'} AND length({_BASE % 'p.main_item_ingr'}) >= 3))
+ WHERE p.item_seq::text = ANY($1::text[]) AND p.main_item_ingr NOT LIKE '%|%' AND a.main_ingr NOT LIKE '%|%' AND a.main_ingr NOT LIKE '%/%'
+   AND a.dur_type = '효능군중복' AND a.effect_name IS NOT NULL AND a.effect_name <> ''"""
 SQL_INGR = ("SELECT item_seq::text AS item_seq, main_ingredient_code FROM v_item_ingredients "
             "WHERE item_seq::text = ANY($1::text[])")
 
@@ -64,6 +73,12 @@ async def load_dups(conn, seqs: list[str]) -> list[dict]:
     except Exception:  # noqa: BLE001
         log.warning("효능군중복 조회 실패", exc_info=True)
         eff = []
+    have = {str(r["item_seq"]) for r in eff}
+    if rest := [s for s in seqs if s not in have]:
+        try:
+            eff = list(eff) + [dict(r) for r in await conn.execute_query_dict(SQL_EFFECT_INGR, [rest])]
+        except Exception:  # noqa: BLE001
+            log.warning("성분별 효능군중복 조회 실패", exc_info=True)
     try:
         ing = await conn.execute_query_dict(SQL_INGR, [seqs])
     except Exception:  # noqa: BLE001

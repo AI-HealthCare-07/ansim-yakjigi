@@ -197,14 +197,15 @@ async def member_check(uid: CurrentUserId, document_id: _uuid.UUID):
     """서류의 이름·생년월일이 로그인한 회원 본인과 맞는지(SAME/LIKELY/DIFFERENT/UNKNOWN). 해시 지문만 비교한다."""
     from tortoise import connections
     from app.core import config
-    from app.services.pii_mask import member_fp, member_match
+    from app.services.pii_mask import differ_reason, member_fp, member_match, name_differs
     fp, ok = await _repo.get_patient_fp(document_id, uid)
     if not ok:
         return JSONResponse(status_code=404, content={"error_code": "NOT_FOUND", "message": "문서를 찾을 수 없어요."})
     rows = await connections.get("default").execute_query_dict("SELECT name, birth_year FROM users WHERE user_id = $1", [uid])
     if not rows:
         return {"verdict": "UNKNOWN"}
-    verdict = member_match(member_fp(rows[0]["birth_year"], rows[0]["name"], config.SECRET_KEY), fp)
+    me = member_fp(rows[0]["birth_year"], rows[0]["name"], config.SECRET_KEY)
+    verdict = member_match(me, fp)
     from app.services import owner_gate
     from app.services.doc_delete import delete_document
     conn = connections.get("default")
@@ -213,12 +214,12 @@ async def member_check(uid: CurrentUserId, document_id: _uuid.UUID):
         nxt = owner_gate.after_upload(verdict)
         if nxt == "BLOCKED":  # 다른 사람 서류로 보이면 읽어 둔 내용과 원본을 바로 지운다
             await delete_document(uid, document_id)
-            return {"verdict": verdict, "owner_check": "BLOCKED", "deleted": True}
+            return {"verdict": verdict, "owner_check": "BLOCKED", "deleted": True, "reason": differ_reason(me, fp)}
         if nxt != cur:
             await conn.execute_query_dict(
                 "UPDATE documents SET owner_check = $3, owner_confirmed_at = now() WHERE document_id = $1 AND user_id = $2", [document_id, uid, nxt])
         cur = nxt
-    return {"verdict": verdict, "owner_check": cur}
+    return {"verdict": verdict, "owner_check": cur, "name_differs": name_differs(me, fp), "reason": differ_reason(me, fp)}
 
 
 class _OwnerAnswer(_BaseModel):

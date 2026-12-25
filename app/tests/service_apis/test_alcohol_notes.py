@@ -53,8 +53,22 @@ def test_chat_answer_uses_original_sentences():
              {"item_name": "무코스타", "ud": [], "warnings": [], "alcohol": A.summary(None)}]
     r = answer_preset("GEN-ALCOHOL", items)
     assert "세잔 이상" in r["content"] and "과량의 알코올" in r["content"] and len(r["citations"]) == 2
-    assert "지르텍: 술은 피하세요" in r["headline"] and "무코스타: 허가 문서에서 술에 관한 문구를 찾지 못했어요" in r["headline"]
-    assert len(r["visit_questions"]) == 1 and r["visit_questions"][0].startswith("무코스타")
+    assert "지르텍: 술은 피하세요" in r["headline"] and "무코스타: 술에 대한 문구를 찾지 못했어요. 안전하다는 뜻은 아니니" in r["headline"]
+    assert "쎄레브렉스: 술에 대한 주의 문구가 있어요. 약사에게 문의하세요." in r["headline"] and "세잔" not in r["headline"]  # 첫 화면은 짧게, 원문은 펼쳐서
+    assert "적게 마시면 안전하다는 뜻은 아니에요" in r["content"]
+    assert len(r["visit_questions"]) == 1 and r["visit_questions"][0].startswith("쎄레브렉스, 무코스타")
+
+
+def test_ethanol_means_drinking_but_not_solvent():
+    a = A.summary(_nb(("6. 상호작용", ["프레가발린은 에탄올 및 로라제팜의 효과를 증강시킬 수 있다."])))
+    assert a["kind"] == "CAUTION"
+    for t in ("위령선·괄루근·하고초30%에탄올건조엑스", "용기의 마개를 에탄올로 소독한 후", "이 약은 에탄올(최대 2,400 mg 용량)을 함유하고 있다", "45 % 에탄올이 포함되어 있어"):
+        assert not A.is_drink(t), t
+
+
+def test_same_answer_drugs_are_grouped_in_one_line():
+    items = [{"item_name": n, "ud": [], "warnings": [], "alcohol": A.summary(None)} for n in ("가정(성분)", "나정")]
+    assert answer_preset("GEN-ALCOHOL", items)["headline"] == "가정, 나정: 술에 대한 문구를 찾지 못했어요. 안전하다는 뜻은 아니니 약사에게 문의하세요."
 
 
 def test_surgery_question_is_not_routed_to_alcohol():

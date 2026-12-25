@@ -26,6 +26,8 @@ from decimal import Decimal
 
 from tortoise.transactions import in_transaction
 
+from app.services.name_near import Catalog
+
 AUTO_NAME_MIN = 0.3      # EDI로 찾은 약 이름이 OCR 이름과 이 값 미만으로 닮으면 숫자 오독으로 보고 자동 확인에서 뺀다
 PRESELECT_MIN = 0.7      # 이름 검색 1등이 이 점수 이상이어야 미리 선택
 LOOSE_MIN = 0.45         # [잘 모르겠어요]를 눌렀을 때만 쓰는 느슨한 기준(2026-12-01): 1등이 이 점수 이상이고
@@ -180,6 +182,36 @@ def _cand(r: dict, score: float, edi_match: bool = False) -> dict:
     }
 
 
+SQL_ACTIVE_NAMES = """
+SELECT m.item_seq::text AS item_seq, m.item_name FROM medicines m
+ WHERE m.item_name NOT LIKE '%수출용%' AND EXISTS (SELECT 1 FROM v_active_medicines a WHERE a.item_seq = m.item_seq)
+"""
+SQL_BY_SEQS = f"""
+SELECT m.item_seq::text AS item_seq, m.item_name, m.entp_name, m.item_ingr_name AS ingredient,
+       {_HAS_CODE} AS has_ingr_code
+  FROM medicines m WHERE m.item_seq::text = ANY($1::text[])
+"""
+_catalog: Catalog | None = None
+NEAR_SCORE = 0.9
+
+
+async def near_candidates(conn, name: str) -> tuple[list[dict], bool]:
+    """글자 하나를 비슷한 글자로 잘못 읽은 이름의 후보(12/25). 목록은 서버가 켜져 있는 동안 한 번만 읽는다."""
+    global _catalog
+    if _catalog is None:
+        rows = await conn.execute_query_dict(SQL_ACTIVE_NAMES, [])
+        if len(rows) < 100:  # 시험용 연결이거나 자료가 없으면 쓰지 않는다
+            return [], False
+        _catalog = Catalog([(r["item_seq"], r["item_name"]) for r in rows])
+    seqs, sure = _catalog.find(name)
+    if not seqs:
+        return [], False
+    out = []
+    for r in await conn.execute_query_dict(SQL_BY_SEQS, [seqs]):
+        out.append({**_cand(r, NEAR_SCORE), "ocr_similar": True})
+    return out, sure and len(out) == 1
+
+
 async def match_loose(conn, name: str) -> dict | None:
     """[잘 모르겠어요] 용. 엄격한 규칙으로 못 찾았을 때 이름이 가장 닮은 약 하나를 고른다. 못 고르면 None."""
     name = (name or "").strip()
@@ -292,6 +324,12 @@ async def match_one(conn, drug: dict) -> dict:
     if cands and cands[0]["score"] >= PRESELECT_MIN and (
             len(cands) == 1 or cands[0]["score"] - cands[1]["score"] >= PRESELECT_GAP):
         pre = cands[0]
+    if pre is None:  # 비슷한 글자로 잘못 읽은 이름: 하나뿐이면 미리 골라 두고 이용자가 확인한다(자동 확정하지 않음)
+        near, sure = await near_candidates(conn, name)
+        if near:
+            have = {c["item_seq"] for c in near}
+            cands = (near + [c for c in cands if c["item_seq"] not in have])[:MAX_CANDIDATES]
+            pre = near[0] if sure else None
     return {
         "matched_item_seq": pre["item_seq"] if pre else None,
         "match_method": "NAME_TRGM" if cands else "NONE",

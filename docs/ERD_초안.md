@@ -1,9 +1,10 @@
-# 안심약지기 - 복약이 ERD
+# 안심 약지기 - 복약이 ERD
 
 > 기준: `infra/db/schema.sql` (PostgreSQL 16 + pgvector + pg_trgm)
 > 261125 수정: 기획 검토 결정 반영 (그림의 컬럼 추가 + 5장 변경 사항). 근거 `docs/review/decision_log_261125.md`
 > 요구사항 ID: USR 회원 · DOC 문서/OCR · MED 의약품/주의/안내 · CHT 챗봇 · SAF 안전 · SYS 시스템 · QAT 검증 · DAT 데이터
 > 261206 수정: 11/27~12/3 DB 변경(`infra/db/patches` 21개) 반영. **6장이 앞 장들보다 우선**하며, 카탈로그(3장) 끝에 신규 행을 이어 붙였습니다.
+> 261225 수정: 12/24 배포본(main, #108)과 최종 대조했습니다. **마지막 장(12/25 최종 대조)이 앞 장들보다 우선**하며, 표 45개의 전체 칸 목록이 있습니다.
 > 범례: 🟦 기존 적재 테이블(구조 유지, 인덱스·`dur_rule_id`·FK만 보강) / ⬜ 신규 서비스 테이블
 
 ## 1. 전체 ER 다이어그램
@@ -579,3 +580,75 @@ erDiagram
     users ||--o{ user_reports : "user_id (신고한 회원)"
     documents |o--o{ user_reports : "document_id (선택)"
 ```
+
+## 12/25 최종 대조 (12/24 배포본 기준, 이 장이 앞 장보다 우선)
+- `infra/db/schema.sql`, `00_base_tables.sql`, `patches/`의 표 45개가 모두 이 문서에 있다. 12/23~12/24에는 DB 구조를 바꾸지 않았다.
+- 12/24에 추가한 심평원 요법 자료는 DB 표가 아니라 파일(`app/data/hira_approval.json`)로 둔다. 공고가 바뀌면 `scripts/build_regimen_combos.py`와 `scripts/build_hira_guide_data.py`로 다시 만든다.
+- 허가 문서의 '경고' 항목과 술 관련 문장은 따로 저장하지 않는다. `medicine_permit_detail.nb_doc_data`(주의사항 원본)에서 요청할 때 찾는다.
+- 복약 시간표의 복용 표시는 서버에 저장하지 않고 이용자의 기기에만 저장한다.
+
+### 설계에만 있고 서비스가 아직 쓰지 않는 표
+
+| 표 | 현재 동작 |
+|---|---|
+| guides, guide_feedback | 안내서를 저장하지 않고 요청할 때 만든다. 의견은 `user_reports`로 받는다 |
+| medication_schedules | 복약 시간표를 요청할 때 계산한다 |
+| ai_output_reports | 신고는 `user_reports`로 받는다 |
+| auth_refresh_tokens | 토큰 폐기 목록을 저장하지 않는다 |
+| social_accounts | 소셜 로그인은 구현하지 않았다 |
+| pipeline_metrics | 단계별 응답 시간을 DB에 저장하지 않는다 |
+| dur_alerts | 금기·주의 정보를 저장하지 않고 요청할 때 조회한다 |
+| user_profiles | 임신·수유·지병·알레르기를 입력받는 화면이 없다 |
+| kb_documents, kb_chunks | 생활 수칙 안내는 구현하지 않았다. 상담의 근거는 허가 문서에서 찾는다 |
+| ocr_typo_dictionary | 서류를 읽을 때 조회하지 않는다. 서류 삭제 함수에서만 정리한다 |
+| drug_max_dose, drug_reevaluation | 자료만 적재했고 화면에 쓰지 않는다 |
+
+### 표 45개의 전체 칸 목록
+
+| 표 | 칸 수 | 칸 |
+|---|---|---|
+| ai_output_reports | 10 | report_id, user_id, guide_id, message_id, reason_code, detail, status, resolution_note, created_at, resolved_at |
+| approval_check_drugs | 7 | id, category, match_kind, match_value, source_title, source_note, loaded_at |
+| auth_refresh_tokens | 7 | jti, user_id, token_hash, issued_at, expires_at, revoked_at, user_agent |
+| benefit_list_entries | 8 | list_month, edi_code, main_ingredient_code, same_form_code, ingredient_name, product_name, company_name, note |
+| benefit_list_versions | 6 | list_month, base_date, source_file, sheet_name, row_count, loaded_at |
+| care_access_logs | 7 | care_access_log_id, care_link_id, actor_user_id, subject_user_id, method, action, created_at |
+| care_links | 20 | care_link_id, manager_user_id, subject_user_id, link_type, relation, scope, consent_by, consent_method, status, attested_at, expires_at, landline_check, facility_type, facility_name, facility_phone, notify_phone, signature_path, created_at, revoked_at, revoked_by |
+| care_share_codes | 8 | care_share_code_id, subject_user_id, code_hash, scope, expires_at, used_at, failed_attempts, created_at |
+| chat_messages | 19 | message_id, session_id, role, input_mode, preset_code, content, pii_mask_counts, safety_label, safety_rule_hit, is_refusal, answer_status, follow_up_presets, visit_questions, disclaimer_shown, llm_model, latency_ms, input_tokens, output_tokens, created_at |
+| chat_preset_questions | 6 | preset_code, category, question_text, show_when, sort_order, is_active |
+| chat_sessions | 13 | session_id, user_id, document_id, guide_id, title, context_snapshot, recommended_presets, summary, summarized_upto_msg_id, message_count, status, created_at, last_message_at |
+| consent_logs | 12 | consent_log_id, user_id, consent_type, action, terms_version, channel, ip_hash, user_agent, actor_user_id, created_at, scope, document_id |
+| data_versions | 15 | data_version_id, source_code, source_name, provider, target_table, api_endpoint_key, base_label, base_date, fetched_at, verified_at, record_count, valid_count, is_current, note, created_at |
+| deletion_logs | 6 | deletion_id, kind, subject_hash, deleted_counts, storage_paths, created_at |
+| document_items | 28 | item_id, document_id, line_no, raw_text, raw_drug_name, raw_edi_code, ocr_confidence, drug_name, edi_code, dose_per_time, dose_unit, times_per_day, total_days, timing_text, dispensed_date, matched_item_seq, match_method, match_score, match_candidates, needs_review, is_user_edited, user_confirmed, include_in_analysis, confirmed_at, created_at, updated_at, confirmed_by, ai_excluded |
+| documents | 31 | document_id, user_id, consent_log_id, doc_type, source_track, original_filename, mime_type, file_size_bytes, page_count, file_sha256, storage_path, status, extraction_method, ocr_avg_confidence, ocr_char_count, ocr_raw, patient_fp, structured_json, hospital_name, visit_date, diagnoses, error_code, error_message, extracted_at, purge_after, original_deleted_at, confirmed_at, created_at, updated_at, owner_check, owner_confirmed_at |
+| drug_max_dose | 10 | row_hash, cpnt_cd, cpnt_kor_nm, cpnt_eng_nm, foml_cd, foml_nm, route, max_qy_unit, max_qy, loaded_at |
+| drug_reevaluation | 14 | row_hash, entp_name, entp_no, bizrno, item_name, item_no, class_no_nm, item_permit_date, submit_doc_nm, reevalt_year, result_date, loaded_at, item_seq, link_method |
+| drug_warnings | 13 | warning_id, item_seq, data_version_id, source_code, article_seq, sentence_seq, article_title, warning_type, life_flags, is_emergency, sentence, matched_terms, created_at |
+| dur_alerts | 12 | alert_id, document_id, item_id_a, item_id_b, dur_rule_id, dur_type, trigger_reason, matched_code_a, matched_code_b, user_age, created_at, period_check_needed |
+| dur_api_items | 18 | row_hash, dur_type, item_seq, item_name, ingr_code, ingr_name, main_ingr, mix_type, prohbt_content, remark, effect_name, notification_date, change_date, class_code, etc_otc_name, entp_name, first_batch, last_batch |
+| dur_api_loads | 4 | batch_id, loaded_at, source_dir, note |
+| dur_api_pairs | 15 | row_hash, dur_seq, item_seq_a, ingr_code_a, main_ingr_a, item_seq_b, ingr_code_b, main_ingr_b, prohbt_content, remark, notification_date, change_date_a, change_date_b, first_batch, last_batch |
+| dur_rules | 16 | id, dur_type, ingr_code_a, edi_code_a, ingr_name_a, ingr_code_b, edi_code_b, ingr_name_b, grade, age_limit, max_daily_dose, max_duration_days, prohibition_content, remark, created_at, dur_rule_id |
+| evidence_citations | 16 | citation_id, guide_id, message_id, ref_no, source_kind, item_seq, warning_id, chunk_id, dur_rule_id, data_version_id, similarity, source_title, source_url, quoted_text, base_date, created_at |
+| guide_feedback | 6 | feedback_id, guide_id, user_id, rating, comment, created_at |
+| guides | 24 | guide_id, user_id, document_id, cache_key, status, pii_mask_counts, input_snapshot, data_versions_used, emergency_notice, sections, content_md, disclaimer, safety_passed, removed_unsupported, removed_assertive, llm_model, prompt_version, latency_ms, input_tokens, output_tokens, regenerated_from, error_code, created_at, updated_at |
+| kb_chunks | 10 | chunk_id, kb_doc_id, chunk_no, section_title, content, token_count, embedding, embedding_model, content_tsv, created_at |
+| kb_documents | 11 | kb_doc_id, data_version_id, source_org, disease_name, kcd_codes, title, source_url, license_note, raw_text, fetched_at, created_at |
+| kcd_codes | 12 | sick_cd, name_ko, name_en, complete_flag, main_flag, cdd_class, sex_flag, max_age, min_age, oriental_type, source_label, loaded_at |
+| medication_schedules | 15 | schedule_id, user_id, document_id, item_id, guide_id, slot, meal_relation, offset_minutes, dose_label, source_text, mapping_rule, start_date, end_date, created_at, slot_source |
+| medicine_easy_texts | 13 | item_seq, efficacy, usage, caution, generator, model_name, prompt_version, source_change_date, data_version_id, validated, validation_note, created_at, updated_at |
+| medicine_edi_codes | 12 | id, item_seq, edi_code, main_ingredient_code, ingredient_group_code, product_name_hira, max_price, created_at, ingredient_source_list, ingredient_in_current_list, ingredient_code_prev, ingredient_code_changed_at |
+| medicine_permit_detail | 13 | item_seq, ee_doc_data, ud_doc_data, nb_doc_data, main_item_ingr, atc_code, edi_code, chart, storage_method, valid_term, change_date, source_label, fetched_at |
+| medicine_permit_detail_history | 15 | id, item_seq, content_hash, ee_doc_data, ud_doc_data, nb_doc_data, main_item_ingr, atc_code, edi_code, chart, storage_method, valid_term, change_date, source_label, fetched_at |
+| medicine_permit_flags | 5 | item_seq, rare_drug_yn, atc_code, newdrug_class_name, loaded_at |
+| medicine_permit_ingredients | 3 | item_seq, m_code, ingr_name |
+| medicine_std_codes | 4 | item_seq, generic_code, source_file, loaded_at |
+| medicines | 68 | item_seq, item_name, entp_name, item_eng_name, entp_eng_name, entp_seq, entp_no, item_permit_date, induty, prdlst_stdr_code, spclty_pblc, prduct_type, prduct_prmisn_no, item_ingr_name, item_ingr_cnt, big_prdt_img_url, permit_kind_code, cancel_date, cancel_name, edi_code, bizrno, efcy_qesitm, use_method_qesitm, atpn_warn_qesitm, atpn_qesitm, intrc_qesitm, se_qesitm, deposit_method_qesitm, open_de, update_de, easy_drug_img_url, item_image, chart, print_front, print_back, drug_shape, color_class1, color_class2, line_front, line_back, leng_long, leng_short, thick, img_regist_ts, class_no, class_name, etc_otc_name, form_code_name, mark_code_front_anal, mark_code_back_anal, mark_code_front_img, mark_code_back_img, change_date, bar_code, material_name, ee_doc_id, ud_doc_id, nb_doc_id, insert_file, storage_method, valid_term, reexam_target, reexam_date, pack_unit, type_code, type_name, created_at, updated_at |
+| ocr_typo_dictionary | 8 | typo_id, wrong_text, correct_text, source, approved, hit_count, from_item_id, created_at |
+| pipeline_metrics | 9 | metric_id, document_id, guide_id, session_id, stage, duration_ms, success, error_code, created_at |
+| social_accounts | 5 | social_account_id, user_id, provider, provider_user_id, created_at |
+| user_profiles | 9 | user_id, pregnancy_status, is_breastfeeding, chronic_conditions, allergies, allergy_ingr_codes, health_consent_log_id, created_at, updated_at |
+| user_reports | 11 | report_id, user_id, kind, screen, document_id, item_seq, drug_name, content, status, created_at, updated_at |
+| users | 13 | user_id, email, phone, password_hash, birth_year, name, gender, status, is_demo, is_managed, last_login_at, created_at, updated_at |

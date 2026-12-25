@@ -176,9 +176,10 @@ def age_band(birth_year: int, this_year: int) -> str:
 
 
 # 장식 글꼴 약국 이름은 OCR이 깨진 글자로 읽어 모양 규칙에 안 걸린다(예: 이무문작영).
-# 약국을 가리키는 줄 앞뒤의 짧은 글자 줄을 위치로 가린다. 병원 칸은 진단명과 붙어 있을 수 있어 기준에서 뺀다.
+# 약국을 가리키는 줄 앞뒤의 짧은 글자 줄을 위치로 가린다.
+# 12/25: '씨앤피정(카모스타트메실산염)'처럼 제형 뒤에 성분 괄호가 붙은 약 이름은 가리지 않는다(약봉투 3장에서 약 이름이 사라졌다). 병원 칸은 진단명과 붙어 있을 수 있어 기준에서 뺀다.
 ANCHORS = ("[전화]", "[주소]", "[약사]", "[기관영문명]", "[사업자번호]", "[약국]")
-KEEP = re.compile(r"\d|\[|mg|ml|정$|캡슐|시럽|복용|식후|식전|아침|점심|저녁|취침|공복"
+KEEP = re.compile(r"\d|\[|mg|ml|정\s*$|(?:정|캡슐|캅셀|산|액|환|과립)\s*[(（]|캡슐|캅셀|시럽|현탁|과립|연고|크림|패치|복용|식후|식전|아침|점심|저녁|취침|공복"
                   r"|상병|진단|질병|병명|분류|증$|염$|압$")
 
 ADDR_EXTRA = re.compile(r"아파트|빌딩|타워|프라자|플라자|상가|오피스텔|\d+\s*층|번\s*출구|바로\s*앞|맞은\s*편")
@@ -216,6 +217,20 @@ def _hmac(secret: str, kind: str, value: str) -> str:
     return hmac.new(secret.encode(), f"{kind}:{value}".encode(), hashlib.sha256).hexdigest()
 
 
+_AGE_VAL = re.compile(r"(?:남|여)(?:자|성)?\s*[/·,(]\s*(?:만\s*)?(\d{1,3})\s*세|나이\s*[:：]?\s*(?:만\s*)?(\d{1,3})\s*세")
+
+
+def _age_years(lines: list[str]) -> list[int]:
+    """약봉투의 '(남/42세)'에서 가능한 출생 연도. 만 나이인지 세는 나이인지 몰라 앞뒤 한 해를 함께 본다. '12세 이상' 같은 용법 글은 성별·나이 칸이 아니어서 보지 않는다."""
+    from datetime import date
+    age = next((int(m.group(1) or m.group(2)) for ln in lines if (m := _AGE_VAL.search(ln))), None)
+    if age is None or age > 120:
+        return []
+    this = date.today().year
+    base = next((y for ln in lines for m in _DATE_VAL.finditer(ln) if 2016 <= (y := int(m.group(1))) <= this), this)
+    return [base - age - 1, base - age, base - age + 1]
+
+
 def identity_fp(lines: list[str], secret: str) -> dict:
     """서류 글자(가리기 전)에서 생년월일(YYMMDD)과 이름을 찾아 비밀키로 해시한 값만 돌려준다.
     {'b': 생년월일 해시 | None, 'n': 이름 해시 | None}. 못 찾으면 None(이름이 별표로 가려진 서류 등)."""
@@ -243,8 +258,11 @@ def identity_fp(lines: list[str], secret: str) -> dict:
                     if v and v.group(1) not in _NAME_STOP:
                         name = v.group(1)
                         break
-    return {"b": _hmac(secret, "b", birth) if birth else None, "n": _hmac(secret, "n", name) if name else None,
-            "y": _hmac(secret, "y", birth[:2]) if birth else None}  # y: 출생 연도 뒤 두 자리(회원 정보와 비교용)
+    fp = {"b": _hmac(secret, "b", birth) if birth else None, "n": _hmac(secret, "n", name) if name else None,
+          "y": _hmac(secret, "y", birth[:2]) if birth else None}  # y: 출생 연도 뒤 두 자리(회원 정보와 비교용)
+    if not birth and (years := _age_years(lines)):  # 12/25: 생년월일 없이 나이만 있는 약봉투
+        fp["a"] = [_hmac(secret, "y", f"{y % 100:02d}") for y in years]
+    return fp
 
 
 def same_person(a: dict | None, b: dict | None) -> str:
@@ -277,6 +295,24 @@ def member_match(me: dict | None, doc: dict | None) -> str:
         if me.get("n") and doc.get("n"):
             return "SAME" if me["n"] == doc["n"] else "UNKNOWN"
         return "LIKELY"
-    if me.get("n") and doc.get("n") and me["n"] == doc["n"]:
-        return "LIKELY"
-    return "UNKNOWN"
+    same_name = bool(me.get("n") and doc.get("n") and me["n"] == doc["n"])
+    if me.get("y") and doc.get("a") and me["y"] not in doc["a"]:  # 나이가 회원 정보와 맞지 않는 약봉투: 이름까지 다르면 다른 사람
+        return "DIFFERENT" if me.get("n") and doc.get("n") and not same_name else "UNKNOWN"
+    return "LIKELY" if same_name else "UNKNOWN"
+
+
+def name_differs(me: dict | None, doc: dict | None) -> bool:
+    """서류에서 이름을 읽었고 회원 이름과 다른지(본인 확인 문구에 쓴다)."""
+    me, doc = me or {}, doc or {}
+    return bool(me.get("n") and doc.get("n") and me["n"] != doc["n"])
+
+
+def differ_reason(me: dict | None, doc: dict | None) -> str | None:
+    """본인 서류로 확인하지 못한 까닭(화면 안내용). 회원 정보와 맞으면 None.
+    NAME: 이름이 다름 / BIRTH: 출생 연도(나이)가 다름 / BOTH: 둘 다 다름 / UNREAD: 이름이나 출생 연도를 읽지 못함."""
+    me, doc = me or {}, doc or {}
+    if member_match(me, doc) in ("SAME", "LIKELY"):
+        return None
+    year = bool(me.get("y") and ((doc.get("y") and me["y"] != doc["y"]) or (not doc.get("y") and doc.get("a") and me["y"] not in doc["a"])))
+    name = name_differs(me, doc)
+    return "BOTH" if year and name else "BIRTH" if year else "NAME" if name else "UNREAD"

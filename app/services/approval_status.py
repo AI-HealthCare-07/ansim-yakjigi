@@ -179,7 +179,8 @@ def build(items: list[dict], has_dx: bool, cover: dict | None, dx_names: list[st
     if CONFIRM in by or reg_alert:  # 승인 여부는 병원만 안다
         ask.extend({"question": q, "reason": r, "level": lv} for q, r, lv in ((APPLY_ASK, CONSENT_ASK) if anti else (APPLY_ASK,)))
     in_reg = set(reg_note["drugs"]) if reg_note else set()  # 항암 요법에 함께 쓰는 스테로이드 등은 위 조합 안내에 들어 있다
-    plain = [it for it in items if not is_flagged(it) and it["item_name"] not in in_reg and has_dx and it.get("item_seq") in cover and not cover.get(it.get("item_seq"))]
+    plain = [it for it in items if not is_flagged(it) and it["item_name"] not in in_reg and has_dx and it.get("item_seq") in cover and not cover.get(it.get("item_seq"))
+             and not (it.get("adjunct") and any(cover.values()))]  # 12/25: 다른 약이 병명과 맞으면, 함께 처방한 위장약·영양제 등은 따로 묻지 않는다
     if plain:  # 그 밖의 모든 약: 상단 경고 없이 약 이름과 허가 효능을 보여 준다
         names = [it["item_name"] for it in plain]
         note = {"category": OFFLABEL, "title": OFFLABEL_NOTE[0], "text": OFFLABEL_NOTE[1], "drugs": names,
