@@ -299,7 +299,7 @@ async def _build_easy(uid: int, document_id: uuid.UUID, extra_seqs: list[str], a
     rows = list(rows)
     have = {r["item_seq"] for r in rows}
     rows += [{"item_seq": q, "drug_name": None, "timing_text": None} for q in await _extra_seqs(conn, extra_seqs, have)]
-    if not ai:  # AI 미동의: 미리 만든(검증된) 설명이나 식약처 e약은요 원문을 그대로 보여 준다(12/16 E)
+    if not ai:  # AI 미동의: 식약처 허가 문서를 정해 둔 쉬운 문장으로 보여 준다(12/25)
         return _with_rx(await _easy_without_ai(conn, rows), rows)
     try:
         u = await conn.execute_query_dict("SELECT gender FROM users WHERE user_id = $1", [uid])

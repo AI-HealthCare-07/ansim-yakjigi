@@ -7,7 +7,7 @@ from datetime import datetime
 from tortoise.transactions import in_transaction
 
 CONSENT_TERMS_VERSION = "doc-consent-v1-20261125"
-AI_CONSENT_VERSION = "ai-cross-border-v1-20261216"
+AI_CONSENT_VERSION = "ai-cross-border-v1-20261226"
 
 INSERT_CONSENT = """
 INSERT INTO consent_logs (user_id, consent_type, action, terms_version, channel, scope, document_id, user_agent)
