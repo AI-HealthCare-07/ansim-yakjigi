@@ -48,6 +48,7 @@ h3,h4{font-size:20px}sup{font-size:16px}select,input[type=file],input[type=file]
 @keyframes newfade{to{opacity:0;font-size:0;padding:0;margin:0}}
 @media(prefers-reduced-motion:reduce){.card.ans{animation:none}}
 .card.ans{border:2px solid var(--edge);border-radius:10px}
+.hpg{border:0;border-top:1px solid var(--line);margin:12px 0 0;padding:12px 0 0;min-width:0}.hpg legend{float:left;width:100%;padding:0;font-size:19px;font-weight:700}.hpg legend+*{clear:both}.hpr{display:flex;gap:12px;align-items:flex-start;min-height:48px;padding:8px 0;cursor:pointer}.hpr input{flex:none;width:26px;height:26px;margin:2px 0 0}.hpr .note{display:block}.hpr b{overflow-wrap:anywhere}.hptabs{display:grid;grid-template-columns:1.35fr 1fr .9fr;gap:6px;margin:14px 0 10px}.hptabs button{min-height:52px;border:1.5px solid var(--edge);border-radius:10px;background:var(--card);color:inherit;font-size:18px;font-weight:600;padding:4px;cursor:pointer}.hptabs [aria-pressed=true]{background:var(--main);color:var(--mainink);font-weight:800}.hpbody select,.hpbody .q{display:block;width:100%;box-sizing:border-box;min-height:50px;font-size:19px;margin:6px 0}.hptabs button[data-near]{font-size:17px}.hptabs:has([data-near]){grid-template-columns:repeat(3,1fr)}.hpdxs{margin-top:26px}.hpdxs h3{font-size:20px}.hpsel h3{margin:18px 0 4px;font-size:20px}.hps{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0;border-top:1px solid var(--line)}.hps .note{display:block}.hps .btn{flex:none;margin:0}.hperr:empty{display:none}.hpbar .hpsum{flex:1 0 100%}.hpbar .btn{margin:0;padding:10px 12px;font-size:18px}.hpbar .y{flex:1}.hpbar{display:flex;flex-wrap:wrap;gap:6px;position:sticky;bottom:78px;background:var(--card);box-shadow:0 12px 0 var(--card);border-top:1.5px solid var(--edge);margin:14px -18px 0;padding:8px 18px;z-index:2}.hpsum{margin:0 0 4px}
 .sent.lvapr{border:1.5px solid #9A5200;border-left:8px solid #9A5200;background:#E3F2FD;color:#000000;border-radius:0 8px 8px 0;padding:6px 10px}
 .sent.lvoff{border:1.5px solid #8A5A00;border-left:8px solid #8A5A00;background:#FFF6DF;color:#000000;border-radius:0 8px 8px 0;padding:6px 10px}.tag.off{background:#fff;border:1px solid #8A5A00;color:#5E3D00}.sent.lvoff summary{font-weight:600}
 .hira{margin-top:8px}.hc{background:#FFFFFF;color:#000000;border:1px solid #9DB7D6;border-radius:8px;padding:8px 10px;margin:6px 0;overflow-wrap:anywhere}
@@ -579,6 +580,65 @@ async function postDoc(f,anchor,say){
         anchor.insertAdjacentElement("afterend",b);b.scrollIntoView({behavior:"smooth",block:"center"});const i=b.querySelector("input");i.focus();
         const go=()=>{const v=i.value.trim();if(!v){i.focus();return}b.remove();res(v)};b.querySelector(".y").onclick=go;i.onkeydown=ev=>{if(ev.key==="Enter"){ev.preventDefault();go()}};b.querySelector(".n").onclick=()=>{b.remove();res(null)}});
       if(!pw)throw new Error("비밀번호를 입력하지 않아 서류를 올리지 않았어요.");f.append("pdf_password",pw);say("올리는 중…")}}}
+// 12/27: 진료내역 PDF에는 조회한 기간의 모든 약과 병명이 있다. 지금 드시는 약과 해당하는 병만 골라 안내한다. 고르지 않은 기록은 저장하지 않는다.
+const kdate=d=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(d||"");return m?`${+m[1]!==new Date().getFullYear()?m[1]+"년 ":""}${+m[2]}월 ${+m[3]}일`:"날짜 없음"};
+// 병명은 고른 약과 진료일·병원이 같은 진료에서만 맞춘다(12/27). 약국 줄이거나 병원 이름이 없으면 날짜로만 맞춘다.
+const sameVisit=(v,d)=>{const q=x=>String(x||"").replace(/\s/g,"");return !!v.date&&v.date===d.date&&(!q(v.clinic)||!q(d.clinic)||/약국/.test(d.clinic)||q(v.clinic)===q(d.clinic))};
+const rxSave=(id,L)=>{try{sessionStorage.setItem("ansim_rx_"+id,JSON.stringify(L.map(d=>({name:d.name,date:d.date,clinic:d.clinic}))))}catch(e){}};
+async function rxRef(id){if(!id)return[];try{const v=JSON.parse(sessionStorage.getItem("ansim_rx_"+id)||"[]");if(v.length)return v}catch(e){}
+  const d=await j(API+`/documents/${id}/items`).catch(()=>({}));return d.visit_date?[{name:"",date:d.visit_date,clinic:null}]:[]}
+const visitsToDx=vs=>{const m=new Map();vs.forEach((v,i)=>{const k=v.kcd_code||v.name,e=m.get(k)||{id:i,kcd_code:v.kcd_code,name:v.kcd_name||v.name,count:0,last:null,serious:/^(I6\d|G4[56]|J4[56]|H40|G70)/.test(v.kcd_code||"")||/뇌졸중|뇌경색|뇌출혈|천식|녹내장|근무력/.test(v.name||""),visits:[]};e.count++;if((v.date||"")>(e.last||""))e.last=v.date;e.visits.push({date:v.date,clinic:v.clinic});m.set(k,e)});return [...m.values()]};
+function pickHist(st,id,anchor,again,ref){  // ref: 앞서 올린 서류의 약(날짜·병원). 약이 없는 진료내역의 병명을 맞출 때 쓴다
+  const P=st&&st.pick;if(!P)return Promise.resolve(st);
+  return new Promise(res=>{
+    document.querySelectorAll(".histpick").forEach(x=>x.remove());
+    const all=P.rx.flatMap(g=>g.drugs.map(d=>({...d,date:g.date,clinic:g.clinic}))),byId=new Map(all.map(d=>[d.id,d]));
+    const on=P.rx.map(g=>({...g,drugs:g.drugs.filter(d=>d.active)})).filter(g=>g.drugs.length),pick=new Set();
+    const names=[...new Map([...all].reverse().map(d=>[d.name,d])).values()].sort((x,y)=>(y.date||"").localeCompare(x.date||""));  // 같은 약은 가장 최근에 받은 것 하나로
+    const nTimes=n=>all.filter(d=>d.name===n).length;
+    const how=d=>[d.times_per_day?`하루 ${d.times_per_day}번`:"",d.total_days?`${d.total_days}일분`:"",d.end?`${kdate(d.end)}까지`:""].filter(Boolean).join(", ");
+    const row=(d,t)=>`<label class="hpr"><input type="checkbox" class="hprx" value="${d.id}"${pick.has(d.id)?" checked":""}><span><b>${esc(d.name)}</b><span class="note">${esc(t)}</span></span></label>`;
+    const grp=g=>`<fieldset class="hpg"><legend>${esc(kdate(g.date))}${g.clinic?`<span class="note"> ${esc(g.clinic)}</span>`:""}</legend>${g.drugs.map(d=>row(d,how(d))).join("")}</fieldset>`;
+    let dxPick=new Set(),touched=new Set();  // touched: 이용자가 직접 바꾼 병명은 자동으로 되돌리지 않는다
+    const chosen=()=>P.rx.length?[...pick].map(i=>byId.get(i)):(ref||[]);
+    const hitOf=x=>x.visits.find(v=>chosen().some(d=>sameVisit(v,d)));
+    const dxr=x=>{const h=hitOf(x);return `<label class="hpr"><input type="checkbox" class="hpdx" value="${x.id}"${dxPick.has(x.id)?" checked":""}><span><b>${esc(String(x.name||x.kcd_code||"").replace(/^\((양방|한방)\)/,""))}</b><span class="note">${h?`${esc(kdate(h.date))}${h.clinic?" "+esc(h.clinic):""}`:`마지막 진료 ${esc(kdate(x.last))}${x.count>1?`, 모두 ${x.count}번`:""}`}</span></span></label>`};
+    const b=document.createElement("section");b.className="card histpick";b.setAttribute("aria-label","안내할 약 고르기");
+    const TAB=[["day","받은 날짜"],["now","지금 드시는 약"],["name","약 이름"]];let tab="day",day=-1,near=0;
+    b.innerHTML=(P.rx.length?`<h2>안내받을 약을 골라 주세요</h2><p>이 서류에는 약을 ${P.rx.length}번 받은 기록이 있어요. 고른 약만 안내해요.</p><div class="hptabs" role="group" aria-label="고르는 방법">${TAB.map(([k,n])=>`<button type="button" data-t="${k}">${n}</button>`).join("")}</div><div class="hpbody"></div><div class="hpsel"></div>`:"")
+      +(P.dx.length?`<div class="hpdxs"></div>`:"")
+      +`<div class="hpbar"><p class="hpsum" role="status"></p><button class="btn y" type="button"></button> ${again?"":`<button class="btn sub n" type="button">취소</button>`}</div><p class="note">고르지 않은 기록은 안내에 쓰지 않아요. 원본 PDF는 확인을 마치면 지워요.</p><p class="hperr" role="alert"></p>`;
+    anchor.insertAdjacentElement("afterend",b);
+    const dxs=()=>[...dxPick];
+    const drawDxs=()=>{const w=b.querySelector(".hpdxs");if(!w)return;P.dx.forEach(x=>{if(!touched.has(x.id))hitOf(x)?dxPick.add(x.id):dxPick.delete(x.id)});
+      const open=!!w.querySelector("details[open]"),hit=P.dx.filter(hitOf),sr=P.dx.filter(x=>x.serious&&!hitOf(x)),etc=P.dx.filter(x=>!hitOf(x)&&!x.serious);
+      w.innerHTML=(!chosen().length?`<h2>병명</h2><p>약을 고르면 같은 날 같은 병원의 병명을 맞춰 드려요.</p>`:hit.length?`<h2>이 약을 처방받은 진료의 병명</h2><p>약과 진료일, 병원이 같은 병명이에요.</p>${hit.map(dxr).join("")}`:`<h2>병명</h2><p>고른 약과 진료일, 병원이 같은 병명을 찾지 못했어요. 아래에서 직접 골라 주세요.</p>`)
+        +(sr.length&&chosen().length?`<h3>이 병을 앓으셨나요?</h3><p>예전에 앓았어도 먹으면 안 되는 약이 있을 수 있어요. 해당하면 골라 주세요.</p>${sr.map(dxr).join("")}`:"")
+        +(etc.length?`<details class="acc"${open||(chosen().length&&!hit.length)?" open":""}><summary>다른 날의 병명 보기 (${etc.length}개)</summary><div class="in">${etc.map(dxr).join("")}</div></details>`:"")};
+    const y=b.querySelector(".y"),body=b.querySelector(".hpbody"),sel=b.querySelector(".hpsel");
+    const draw=()=>{drawDxs();const n=pick.size,c=dxs().length;y.disabled=!(n||c);y.textContent=P.rx.length&&(n||!c)?"고른 약으로 안내 받기":"병명만 사용하기";
+      b.querySelector(".hpsum").textContent=n||c?`${[P.rx.length?`약 ${n}개`:"",P.dx.length?`병명 ${c}개`:""].filter(Boolean).join(", ")}를 골랐어요.`:P.rx.length?"안내받을 약을 골라 주세요.":"위에서 해당하는 병을 눌러 표시해 주세요.";
+      if(sel)sel.innerHTML=n?`<h3>고른 약 ${n}개</h3>${[...pick].map(i=>byId.get(i)).map(d=>`<div class="hps"><span><b>${esc(d.name)}</b><span class="note">${esc(kdate(d.date))}${d.clinic?" "+esc(d.clinic):""}</span></span><button type="button" class="btn sub" data-x="${d.id}" aria-label="${esc(d.name)} 빼기">빼기</button></div>`).join("")}`:""};
+    const list=q=>{const k=q.replace(/\s/g,""),L=names.filter(d=>d.name.includes(k));return L.length?L.map(d=>row(d,`${kdate(d.date)}에 받음${nTimes(d.name)>1?`, 모두 ${nTimes(d.name)}번`:""}`)).join(""):`<p>이 서류에 그 이름의 약이 없어요.</p>`};
+    const show=()=>{if(!body)return;b.querySelectorAll(".hptabs button").forEach(x=>x.setAttribute("aria-pressed",x.dataset.t===tab));
+      if(tab==="now")body.innerHTML=on.length?`<p class="note">받은 날과 날수로 계산해 드실 날이 남은 약이에요. 드시는 약이 맞으면 골라 주세요.</p><button type="button" class="btn sub hpon">모두 고르기</button>${on.map(grp).join("")}`:`<p>받은 날과 날수로 계산하면 드실 날이 남은 약이 없어요. 받은 날짜나 약 이름으로 골라 주세요.</p>`;
+      else if(tab==="day"){const g=P.rx[day],t=x=>Date.parse(x+"T00:00:00"),G=g?(g.date?P.rx.filter(x=>x===g||(x.date&&near&&Math.abs(t(x.date)-t(g.date))<=near*864e5)):[g]):[];
+        body.innerHTML=`<label for="hpDay">약을 받은 날짜</label><select id="hpDay"><option value="-1">날짜를 골라 주세요</option>${P.rx.map((x,i)=>`<option value="${i}"${i===day?" selected":""}>${esc(kdate(x.date))}${x.clinic?" "+esc(x.clinic):""} (약 ${x.drugs.length}개)</option>`).join("")}</select>`
+          +(g?`<div class="hptabs" role="group" aria-label="날짜 범위">${[[0,"이날만"],[3,"앞뒤 3일"],[7,"앞뒤 7일"]].map(([n,l])=>`<button type="button" data-near="${n}" aria-pressed="${n===near}">${l}</button>`).join("")}</div>${G.map(grp).join("")}`:"");
+        const take=()=>{pick.clear();const g2=P.rx[day];if(g2)P.rx.filter(x=>x===g2||(x.date&&g2.date&&near&&Math.abs(t(x.date)-t(g2.date))<=near*864e5)).slice().reverse().forEach(x=>x.drugs.forEach(add));show();draw()};
+        body.querySelector("#hpDay").onchange=e=>{day=+e.target.value;take()};body.querySelectorAll("[data-near]").forEach(x=>x.onclick=()=>{near=+x.dataset.near;take()})}
+      else{body.innerHTML=`<label for="hpQ">약 이름</label><input id="hpQ" class="q" placeholder="약 이름의 일부를 적어 주세요"><div class="hpl">${list("")}</div>`;body.querySelector("#hpQ").oninput=e=>{body.querySelector(".hpl").innerHTML=list(e.target.value)}}};
+    const add=d=>{[...pick].forEach(i=>{if(byId.get(i).name===d.name)pick.delete(i)});pick.add(d.id)};  // 같은 약은 한 번만
+    b.addEventListener("change",e=>{if(e.target.classList.contains("hprx")){const d=byId.get(+e.target.value);if(e.target.checked)add(d);else pick.delete(d.id);b.querySelectorAll(".hprx").forEach(x=>x.checked=pick.has(+x.value))}else if(e.target.classList.contains("hpdx")){const i=+e.target.value;touched.add(i);e.target.checked?dxPick.add(i):dxPick.delete(i)}else return;draw()});
+    b.addEventListener("click",e=>{const t=e.target.closest("[data-t]"),x=e.target.closest("[data-x]");if(t){tab=t.dataset.t;show()}if(e.target.closest(".hpon")){on.forEach(g=>g.drugs.forEach(add));show();draw()}if(x){pick.delete(+x.dataset.x);show();draw()}});
+    show();draw();b.scrollIntoView({behavior:"smooth",block:"start"});
+    y.onclick=async()=>{y.disabled=true;y.textContent="약을 찾는 중이에요…";b.querySelector(".hperr").textContent="";
+      if(!id){b.remove();res(dxs());return}  // 이미 읽어 둔 진료내역에서 병명만 고르는 경우
+      try{const r=await j(API+`/documents/${id}/history-pick`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({drug_ids:[...pick],dx_ids:dxs()})});HIST=id;if(pick.size)rxSave(id,[...pick].map(i=>byId.get(i)));b.remove();res(r)}
+      catch(e){b.querySelector(".hperr").textContent=e.message;draw()}};
+    const no=b.querySelector(".n");if(no)no.onclick=async()=>{b.remove();if(!id){res([]);return}try{await j(API+`/documents/${id}`,{method:"DELETE"})}catch(e){}res(null)};
+  })}
+let HIST=null;  // 고르기를 거친 진료내역 서류(약 확인 화면에서 다시 고를 수 있다)
 const KIND={PRESCRIPTION:["처방전","병원에서 받은 종이",'<path d="M6 3h9l4 4v14H6z"/><path d="M9.500 11v6M9.500 11h2.200a1.600 1.600 0 010 3.200H9.500l3.800 2.800"/>'],MED_BAG:["약봉투","복약안내문도 가능",'<path d="M5 7h14v14H5z"/><path d="M5 7l2-4h10l2 4M9 12h6M9 16h4"/>'],MEDICAL_RECORD_PDF:["진단서","진료내역도 가능",'<path d="M6 3h12v18H6z"/><path d="M12 7v5M9.500 9.500h5M9 16h6"/>']};
 function kindDraw(){const v=$("#dt").value,b=$(".kinds");if(!b)return;
   b.innerHTML=Object.entries(KIND).map(([k,[n,d,p]])=>`<button type="button" role="radio" class="kind" data-k="${k}" aria-checked="${k===v}"><svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg><span><b>${n}</b><span class="ls">${d}</span></span></button>`).join("");
@@ -603,18 +663,24 @@ $("#go").onclick=async()=>{
     if(mv==="DIFFERENT"||mv==="ERR"){msg("");$("#go").disabled=false;msg("");document.querySelectorAll(".notme").forEach(x=>x.remove());$("#msg").insertAdjacentHTML("afterend",notMe());DOC=null;return}
     msg("");if(!(await askMine(mv,$("#msg"),DOC))){$("#go").disabled=false;document.querySelectorAll(".notme").forEach(x=>x.remove());$("#msg").insertAdjacentHTML("afterend",notMe());DOC=null;return}
     msg("글자를 읽고 약을 찾는 중이에요. 잠시만 기다려 주세요…");const t1b=performance.now();
-    const st0=await j(API+`/documents/${DOC}/structure`+aiQ(),{method:"POST"});DROPPED=(st0&&st0.rule_dropped)||[];const t2=performance.now();
+    let st0=await j(API+`/documents/${DOC}/structure`+aiQ(),{method:"POST"});DROPPED=(st0&&st0.rule_dropped)||[];const t2=performance.now();
     if(["DIFFERENT","ERR"].includes(await memberVerdict(DOC))){msg("");$("#go").disabled=false;document.querySelectorAll(".notme").forEach(x=>x.remove());$("#msg").insertAdjacentHTML("afterend",notMe());DOC=null;return}
     TIMING=` · 글자 읽기 ${((t1-t0)/1000).toFixed(1)}초 · 정리와 약 연결 ${((t2-t1b)/1000).toFixed(1)}초`;
+    if(st0.pick&&!st0.pick.rx.length)st0=await j(API+`/documents/${DOC}/history-pick`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({drug_ids:[],dx_ids:st0.pick.dx.map(x=>x.id)})});  // 병명만 있는 진료내역: 약을 고른 뒤에 날짜와 병원으로 맞춘다
+    if(st0.pick){msg("");st0=await pickHist(st0,DOC,$("#msg"));if(!st0){DOC=null;$("#go").disabled=false;return}}
     const d0=await j(API+`/documents/${DOC}/items`);
     if(!(d0.items||[]).length&&(d0.diagnoses||[]).length){  // 진단서만 올린 경우: 약 목록이 없으니 처방전·복약설명서를 먼저 받는다
-      PENDING_DX.push({id:DOC,date:d0.visit_date||null,dx:d0.diagnoses});savePending();DOC=null;
+      PENDING_DX.push({id:DOC,date:d0.visit_date||null,dx:d0.diagnoses,visits:(st0.structured||{}).visits||[]});savePending();DOC=null;
       $("#go").disabled=false;$("#file").value="";$("#dt").value="PRESCRIPTION";pickDraw();ready();
       msg("");showNeedRx();
       return}
     await load();
     if(PENDING_DX.length){  // 먼저 올린 진단서를 새 안내서에 붙인다(본인 서류일 때만)
-      const keep=[];for(const p of PENDING_DX){const v=await j(API+`/documents/${DOC}/same-person/${p.id}`).then(r=>r.verdict).catch(()=>"UNKNOWN");if(v!=="DIFFERENT")keep.push({label:"먼저 올린 진단서",date:p.date,dx:p.dx})}
+      const keep=[];for(const p of PENDING_DX){const v=await j(API+`/documents/${DOC}/same-person/${p.id}`).then(r=>r.verdict).catch(()=>"UNKNOWN");if(v==="DIFFERENT")continue;
+        if((p.visits||[]).length>1){const ref=await rxRef(DOC),all=visitsToDx(p.visits);let ok=new Set(all.filter(x=>x.visits.some(v2=>ref.some(d=>sameVisit(v2,d)))).map(x=>x.id));
+          if(!ok.size||all.some(x=>x.serious&&!ok.has(x.id)))ok=new Set(await pickHist({pick:{rx:[],dx:all}},null,$("#dx"),false,ref));
+          p.dx=all.filter(x=>ok.has(x.id)).map(x=>({kcd_code:x.kcd_code,name:x.name,kcd_name:x.name}));if(!p.dx.length)continue}
+        keep.push({label:"먼저 올린 진단서",date:p.date,dx:p.dx})}
       PENDING_DX=[];savePending();if(keep.length){DXS=keep;saveDx()}
     }
   }catch(e){msg(e.message);$("#go").disabled=false}
@@ -625,7 +691,7 @@ const savePending=()=>{try{sessionStorage.setItem("ansim_pending_dx",JSON.string
 function showNeedRx(){
   document.querySelectorAll(".notme,.needrx").forEach(x=>x.remove());
   if(!PENDING_DX.length)return;
-  const rows=PENDING_DX.map((p,i)=>`<div class="note">${i+1}. 병명(상병): ${esc(p.dx.map(x=>`${x.kcd_code||""} ${x.name||""}`.trim()).join(", "))}${p.date?` (${esc(p.date)})`:""} <button class="btn sub dropDx" data-i="${i}">빼기</button></div>`).join("");
+  const rows=PENDING_DX.map((p,i)=>(p.visits||[]).length>1?`<div class="note">${i+1}. 진료내역: 병명 ${p.dx.length}개. 처방내역이나 처방전을 올리면 진료일과 병원이 같은 병명만 맞춰 드려요. <button class="btn sub dropDx" data-i="${i}">빼기</button></div>`:`<div class="note">${i+1}. 병명(상병): ${esc(p.dx.map(x=>`${x.kcd_code||""} ${x.name||""}`.trim()).join(", "))}${p.date?` (${esc(p.date)})`:""} <button class="btn sub dropDx" data-i="${i}">빼기</button></div>`).join("");
   $("#msg").insertAdjacentHTML("afterend",`<div class="sent dx needrx"><b>진단서 ${PENDING_DX.length}장을 읽었어요. 이제 처방전이나 약봉투·복약설명서를 올려 주세요.</b>${rows}<div class="note">같은 분의 다른 진단서(다른 병원·지난 진료)가 더 있으면 이어서 올려 주세요. 약 목록은 처방전·복약설명서에서 읽어요. 진단서는 기억해 두었다가 안내서에 병명과 약의 주의 문구를 함께 보여 드려요. 문서 종류를 처방전 또는 약봉투·복약안내로 바꿔 올려 주세요.</div></div>`);
   document.querySelectorAll(".dropDx").forEach(b=>b.onclick=()=>{PENDING_DX.splice(+b.dataset.i,1);savePending();showNeedRx();if(!PENDING_DX.length){$("#dt").value="PRESCRIPTION";kindDraw()}});
 }
@@ -636,6 +702,9 @@ async function load(){
   $("#up").classList.add("hide");$("#rv").classList.remove("hide");
   $("#ruleNote").textContent=AIOK()?"":"약 이름과 먹는 양, 횟수, 날수가 서류와 같은지 꼭 확인해 주세요. 약 이름이 다르면 그 약을 눌러 고칠 수 있어요."+(DROPPED.length?` 의약품 목록에서 찾지 못한 줄(${DROPPED.join(", ")})은 약이 아닌 것으로 보고 뺐어요. 약이 빠졌다면 직접 추가해 주세요.`:"");
   $("#dx").textContent=$("#dt").value==="MED_BAG"?"":(d.diagnoses||[]).length?"병명(상병): "+d.diagnoses.map(x=>`${x.kcd_code||""} ${x.name||""}`).join(", "):"";
+  if(HIST===DOC){$("#dx").insertAdjacentHTML("beforeend",`<div><button class="btn sub" id="rePick" type="button">진료내역에서 약 다시 고르기</button></div>`);
+    $("#rePick").onclick=async()=>{const bt=$("#rePick");bt.disabled=true;try{const st=await j(API+`/documents/${DOC}/structure`+aiQ(),{method:"POST"});["#list","#bulk","#sum","#done"].forEach(x=>$(x).classList.add("hide"));
+      await pickHist(st,DOC,$("#dx"),true);["#list","#bulk","#sum","#done"].forEach(x=>$(x).classList.remove("hide"));await load()}catch(e){bt.disabled=false;alert(e.message)}}}
   const L=$("#list");L.innerHTML="";
   d.items.forEach(it=>L.appendChild(card(it)));
   const pre=d.items.filter(it=>it.confirmed_by===null&&it.matched_item_seq);
@@ -1093,8 +1162,9 @@ function openMoreDoc(g){
       if(mv2==="DIFFERENT"||mv2==="ERR"){m("");$("#d2res").innerHTML=notMe();$("#d2go").disabled=false;$("#d2go").textContent="글자 읽기 시작";return}
       m("");if(!(await askMine(mv2,$("#d2res"),u.document_id))){$("#d2res").innerHTML=notMe();$("#d2go").disabled=false;$("#d2go").textContent="글자 읽기 시작";return}
       m("글자를 읽고 약을 찾는 중이에요. 잠시만 기다려 주세요…");
-      setAI(u.document_id,AIOK());const st=await j(API+`/documents/${u.document_id}/structure`+aiQ(),{method:"POST"});
+      setAI(u.document_id,AIOK());let st=await j(API+`/documents/${u.document_id}/structure`+aiQ(),{method:"POST"});
       if(["DIFFERENT","ERR"].includes(await memberVerdict(u.document_id))){m("");$("#d2res").innerHTML=notMe();$("#d2go").disabled=false;$("#d2go").textContent="글자 읽기 시작";return}
+      if(st.pick){m("");st=await pickHist(st,u.document_id,$("#d2res"),false,await rxRef(DOC));if(!st){$("#d2go").disabled=false;$("#d2go").textContent="글자 읽기 시작";return}m("약을 찾는 중이에요…")}
       const d=await j(API+`/documents/${u.document_id}/items`);
       const uRole=(d.items||[]).length?"RX":((d.diagnoses||[]).length?"DX":"NONE");
       const vs_=async id=>(await j(API+`/documents/${id}/same-person/${u.document_id}`).catch(()=>({verdict:"UNKNOWN"}))).verdict;

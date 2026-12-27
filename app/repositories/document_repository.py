@@ -95,6 +95,24 @@ async def save_structured(document_id, structured_json: str, visit_date, diagnos
         [document_id, structured_json, visit_date, diagnoses_json])
 
 
+async def reset_items(document_id) -> None:
+    """진료내역에서 약을 다시 고를 때 앞서 연결한 약을 지운다. 확인을 마친 서류는 건드리지 않는다."""
+    from tortoise import connections
+    await connections.get("default").execute_query_dict(
+        "DELETE FROM document_items i USING documents d WHERE i.document_id = $1 AND d.document_id = i.document_id"
+        " AND d.status IN ('STRUCTURED', 'MATCHED')", [document_id])
+
+
+async def set_dispensed_dates(document_id, dates: list[str | None]) -> None:
+    """진료내역에서 고른 약마다 조제일을 남긴다(dates는 약 순서). 시간표에서 남은 날수를 셀 때 쓴다."""
+    from tortoise import connections
+    conn = connections.get("default")
+    for no, d in enumerate(dates, start=1):
+        if d:
+            await conn.execute_query_dict("UPDATE document_items SET dispensed_date = $3::text::date WHERE document_id = $1 AND line_no = $2",
+                                          [document_id, no, d])
+
+
 async def update_diagnoses(document_id, user_id: int, diagnoses_json: str):
     from tortoise import connections
     rows = await connections.get("default").execute_query_dict(

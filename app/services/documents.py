@@ -128,15 +128,20 @@ async def save_upload(
     # 진료기록/진단서도 사진으로 올릴 수 있다: PDF면 표 파싱, 사진이면 OCR 경로
     # 글자가 든 PDF만 표 읽기. 스캔한 그림 PDF는 사진과 같이 글자 읽기(OCR)로 보낸다
     track = "B_OCR"
-    if doc_type == "MEDICAL_RECORD_PDF" and f.mime_type == "application/pdf":
+    if f.mime_type == "application/pdf":
         from starlette.concurrency import run_in_threadpool
+
         from app.services.ocr import pdf_has_text_layer
-        from app.services.pdf_table import extract_records
+        from app.services.pdf_table import extract_records, is_history
         try:  # 심평원 표 형식으로 읽히는 PDF만 표 읽기. 그 밖의 PDF(진단서 등 글자 PDF 포함)는 글자 읽기로 보낸다
             if pdf_has_text_layer(f.data):
-                await run_in_threadpool(extract_records, f.data)
-                track = "A_PDF_PARSE"
-        except Exception:
+                recs = await run_in_threadpool(extract_records, f.data)
+                # 12/27: 심평원 처방내역을 '처방전'으로 골라 올려도 진료내역으로 읽는다(전에는 사진처럼 읽어 순번이 먹는 양으로 들어갔다)
+                if doc_type == "MEDICAL_RECORD_PDF" or is_history(*recs):
+                    track, doc_type = "A_PDF_PARSE", "MEDICAL_RECORD_PDF"
+        except Exception as e:  # noqa: BLE001
+            import logging
+            logging.getLogger("uvicorn.error").warning("표로 읽지 못한 PDF: %s", type(e).__name__)  # 서류 내용은 남기지 않는다
             track = "B_OCR"
 
     document_id = uuid.uuid4()

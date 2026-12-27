@@ -43,7 +43,7 @@ SELECT warning_type, article_title, sentence, is_emergency, life_flags
 """
 SQL_SCHEDULE_ITEMS = """
 SELECT di.item_id, di.drug_name, di.matched_item_seq::text AS item_seq, m.item_name, di.dose_per_time, di.dose_unit, di.times_per_day,
-       di.total_days, di.timing_text, di.include_in_analysis
+       di.total_days, di.timing_text, di.include_in_analysis, di.dispensed_date
   FROM document_items di LEFT JOIN medicines m ON m.item_seq = di.matched_item_seq
  WHERE di.document_id = $1 ORDER BY di.line_no
 """
