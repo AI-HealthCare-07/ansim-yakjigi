@@ -170,7 +170,7 @@ class _Cites:
         return n
 
 
-PAREN_RE_G = re.compile(r"\(.*?\)")
+PAREN_RE_G = re.compile(r"\((?:[^()]|\([^()]*\))*\)")
 
 
 def _josa(word: str, with_final: str, without_final: str) -> str:
