@@ -70,3 +70,54 @@ def test_pharmacy_line_of_the_same_medicine_is_not_listed_twice():
     r = [{"date": "2026-12-20", "clinic": c, "name": n, "total_days": 3} for c, n in (("가의원", "약1"), ("나약국", "약1"), ("나약국", "약2"))]
     rx = build_pick({"rows": r, "visits": []}, TODAY)["rx"]
     assert sorted((g["clinic"], d["name"]) for g in rx for d in g["drugs"]) == [("가의원", "약1"), ("나약국", "약2")]
+
+
+def test_usage_that_cannot_be_stored_is_left_empty():
+    """연고의 1회 투약량이 0이나 0.004로 적힌 처방내역에서 '서비스 점검 중'으로 멈추던 문제(12/28)."""
+    from app.services.matching import fit_usage
+    f = lambda **k: fit_usage({"dose_per_time": 1.0, "times_per_day": 1, "total_days": 5, **k})  # noqa: E731
+    assert f() == {"dose_per_time": 1.0, "times_per_day": 1, "total_days": 5}
+    for v in (0, 0.0, 0.004, 0.225, 10000, None):
+        assert f(dose_per_time=v)["dose_per_time"] is None, v
+    assert [f(dose_per_time=v)["dose_per_time"] for v in (0.5, 0.33, 0.333, 1.5, 30)] == [0.5, 0.33, 0.333, 1.5, 30]
+    assert f(times_per_day=13)["times_per_day"] is None and f(total_days=400)["total_days"] is None
+
+
+def test_diagnosis_header_names_by_institution():
+    """병명 칸의 머리글은 기관마다 다르다(12/28)."""
+    from app.services.pdf_table import _col_map
+    for name, code in (("주상병명", "주상병코드"), ("상병명", "상병코드"), ("진단명", "질병분류기호"), ("질병명", "질병코드")):
+        assert _col_map(["진료일자", "의료기관", code, name]) == {0: "date", 1: "clinic", 2: "kcd", 3: "dz_name"}
+
+
+def _table_pdf(rows):
+    import pymupdf
+    doc = pymupdf.open()
+    pg, w = doc.new_page(width=842, height=595), 780 / len(rows[0])
+    for i, row in enumerate(rows):
+        for k, c in enumerate(row):
+            box = pymupdf.Rect(30 + k * w, 60 + i * 26, 30 + (k + 1) * w, 86 + i * 26)
+            pg.draw_rect(box)
+            pg.insert_text((box.x0 + 4, box.y0 + 17), c, fontname="korea", fontsize=9)
+    return doc.tobytes()
+
+
+def test_hira_history_without_drugs_is_not_read_as_drugs():
+    """심평원 기본·세부 진료내역에는 상병도 약 이름도 없을 수 있다(12/28). 진료 행위를 약으로 읽지 않는다."""
+    import pytest
+
+    from app.services.pdf_table import HistoryWithoutDrugs, UnsupportedPdf
+    basic = [["순번", "진료시작일", "병·의원&약국", "진료형태", "내원일수"], ["1", "2026-11-11", "가상내과의원", "외래", "1"]]
+    detail = [["순번", "진료시작일", "병·의원&약국", "진료내역", "코드명", "1회투약량", "투약일수"], ["1", "2026-11-11", "가상내과의원", "진찰료", "재진진찰료", "1", "1"]]
+    for rows in (basic, detail):
+        with pytest.raises(HistoryWithoutDrugs):
+            extract_records(_table_pdf(rows))
+    with pytest.raises(UnsupportedPdf) as e:  # 처방전 표는 전과 같이 글자 읽기로 넘긴다
+        extract_records(_table_pdf([["처방 의약품의 명칭", "1회투약량", "1일투여횟수", "투약일수"], ["가상정", "1", "3", "5"]]))
+    assert not isinstance(e.value, HistoryWithoutDrugs)
+
+
+def test_one_header_never_means_two_columns():
+    """머리글 한 칸이 두 뜻으로 읽히면 칸이 합쳐진 표로 잘못 보고 병명 코드를 놓친다(12/28, PyMuPDF 2.2에서 확인)."""
+    from app.services.pdf_table import HEADERS, _merged_header
+    assert not any(_merged_header([name]) for name in HEADERS)

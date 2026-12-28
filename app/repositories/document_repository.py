@@ -95,6 +95,19 @@ async def save_structured(document_id, structured_json: str, visit_date, diagnos
         [document_id, structured_json, visit_date, diagnoses_json])
 
 
+async def list_confirmed(user_id: int) -> list[dict]:
+    """약 확인을 마친 서류와 그 약 이름. 모르겠다고 남긴 약은 서류에 적힌 이름을 쓴다."""
+    from tortoise import connections
+    rows = await connections.get("default").execute_query_dict(
+        "SELECT d.document_id::text AS document_id, d.doc_type, d.visit_date, d.created_at,"
+        " coalesce(array_agg(coalesce(m.item_name, i.drug_name) ORDER BY i.line_no) FILTER (WHERE i.item_id IS NOT NULL), '{}') AS drugs"
+        "  FROM documents d LEFT JOIN document_items i ON i.document_id = d.document_id"
+        "  LEFT JOIN medicines m ON m.item_seq = i.matched_item_seq"
+        " WHERE d.user_id = $1 AND d.status = 'CONFIRMED' AND d.owner_check IN ('CONFIRMED_AUTO','CONFIRMED_SELF')"
+        " GROUP BY d.document_id ORDER BY d.created_at DESC LIMIT 50", [user_id])
+    return [dict(r, drugs=list(r["drugs"] or [])) for r in rows]
+
+
 async def reset_items(document_id) -> None:
     """진료내역에서 약을 다시 고를 때 앞서 연결한 약을 지운다. 확인을 마친 서류는 건드리지 않는다."""
     from tortoise import connections

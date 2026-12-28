@@ -18,6 +18,10 @@ class UnsupportedPdf(Exception):
     """처방 표를 찾지 못했거나 필요한 머리글이 없다."""
 
 
+class HistoryWithoutDrugs(UnsupportedPdf):
+    """약 이름도 병명도 없는 진료내역(심평원 기본·세부 진료내역 등). 사진처럼 읽으면 진료 행위가 약으로 들어가므로 읽지 않는다(12/28)."""
+
+
 def _squash(s) -> str:
     return re.sub(r"\s+", "", str(s or ""))
 
@@ -32,6 +36,7 @@ HEADERS = {
     "성분명": "ingredient_en",
     "1회투약량": "dose", "1일투여횟수": "freq", "투약일수": "days",
     "용법": "usage",            # '3회/일 90일'
+    "진단명": "dz_name", "질병명": "dz_name", "상병코드": "kcd", "상병기호": "kcd", "질병분류기호": "kcd", "질병코드": "kcd",  # 기관마다 다른 이름(12/28)
     "주상병코드": "kcd", "주상병명": "dz_name", "상병명": "dz_name",   # 진단명이 있는 표(기본진료정보·진료내역·내원이력)
 }
 NAME_RE = re.compile(r"^(?P<name>[^()]+?)(?:\((?P<ingr>.*)\))?_\((?P<strength>[^()]*)\)$")
@@ -172,7 +177,7 @@ def extract_records(data: bytes) -> tuple[list[dict], list[dict]]:
         doc = pymupdf.open(stream=data, filetype="pdf")
     except Exception as e:  # noqa: BLE001
         raise UnsupportedPdf("PDF를 열 수 없어요") from e
-    drug_rows, dx_rows = [], []
+    drug_rows, dx_rows, plain_history = [], [], False
     for page in doc:
         chars = _page_chars(page)
         for t in page.find_tables():
@@ -189,6 +194,8 @@ def extract_records(data: bytes) -> tuple[list[dict], list[dict]]:
                     if cm2 and not _merged_header(tab2[0]):
                         tab, cm = tab2, cm2
             if not cm:
+                got = {v for c in tab[0] for k, v in HEADERS.items() if k in _squash(c)}
+                plain_history = plain_history or ("date" in got and bool(got & {"clinic", "kind"}))  # 처방전 표에는 진료일 칸이 없다
                 continue
             for r in tab[1:]:
                 rec = {k: (r[i] if i < len(r) else None) for i, k in cm.items()}
@@ -200,6 +207,8 @@ def extract_records(data: bytes) -> tuple[list[dict], list[dict]]:
                     dx_rows.append(rec)
                 if len(drug_rows) + len(dx_rows) > MAX_ROWS:
                     raise UnsupportedPdf("표가 너무 길어요")
+    if not drug_rows and not dx_rows and plain_history:
+        raise HistoryWithoutDrugs("진료내역에 약 이름과 병명이 없어요")
     if not drug_rows and not dx_rows:
         raise UnsupportedPdf("처방·진단 표를 찾지 못했어요")
     return drug_rows, dx_rows

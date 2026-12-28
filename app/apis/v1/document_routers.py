@@ -1,11 +1,18 @@
 from fastapi import APIRouter, File, Form, Query, Request, UploadFile
 from fastapi.responses import JSONResponse
 
-from app.dependencies.security import CurrentUserId
+from app.dependencies.security import CurrentActorId, CurrentUserId
 from app.services.documents import MAX_BYTES, UploadError, save_upload
 
 
 document_router = APIRouter(prefix="/documents", tags=["documents"])
+
+
+@document_router.get("")
+async def my_documents(uid: CurrentActorId):
+    """내 기록: 약 확인을 마친 본인 서류 목록(최근 50건). 지난 안내서를 다시 열거나 하나씩 지울 때 쓴다(12/28)."""
+    from app.repositories.document_repository import list_confirmed
+    return {"documents": await list_confirmed(uid)}
 
 
 @document_router.post("", status_code=201)

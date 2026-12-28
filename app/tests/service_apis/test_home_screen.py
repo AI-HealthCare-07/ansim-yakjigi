@@ -30,3 +30,26 @@ def test_page_links_manifest_and_router_is_registered():
     html = (ROOT / "app/static/review.html").read_text(encoding="utf-8")
     assert "/api/v1/home/manifest.json" in html and "홈 화면에 추가하기" in html
     assert "include_router(home_router)" in (ROOT / "app/apis/v1/__init__.py").read_text(encoding="utf-8")
+
+
+def test_bottom_menu_shows_one_screen_only():
+    """시간표에서 안내서나 상담을 눌러도 화면이 안 바뀌던 문제(12/28). 아래 메뉴는 한 화면만 남기는 navTo를 거친다."""
+    from pathlib import Path
+    html = Path("app/static/review.html").read_text(encoding="utf-8")
+    assert "const go=()=>navTo(el.dataset.flow)" in html and "showOnly(ok?id:from)" in html
+
+
+def test_first_screen_takes_prescription_and_diagnosis_together():
+    """첫 화면에서 처방전과 진단서를 함께 고른다(12/28). 진단서 칸은 파일을 고르기 전부터 보인다."""
+    from pathlib import Path
+    html = Path("app/static/review.html").read_text(encoding="utf-8")
+    assert '<div id="pick2" class="pick2">' in html and "splitPick();pickDraw()" in html
+
+
+def test_voice_tells_the_most_urgent_first():
+    """음성은 금기와 응급을 먼저 짧게 말하고, 그 다음에 처음부터 차례로 안내한다(12/28)."""
+    from pathlib import Path
+    html = Path("app/static/review.html").read_text(encoding="utf-8")
+    body = html[html.index("function speakText(g){"):]
+    order = ["가장 중요한 내용부터", "함께 드시면 안 되는 약입니다", "모든 약에 공통되는 안내입니다.", "여기까지가 가장 중요한 내용입니다", "처방받으신 약은 모두"]
+    assert [body.index(k) for k in order] == sorted(body.index(k) for k in order)
