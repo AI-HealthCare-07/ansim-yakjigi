@@ -53,3 +53,30 @@ def test_voice_tells_the_most_urgent_first():
     body = html[html.index("function speakText(g){"):]
     order = ["가장 중요한 내용부터", "함께 드시면 안 되는 약입니다", "모든 약에 공통되는 안내입니다.", "여기까지가 가장 중요한 내용입니다", "처방받으신 약은 모두"]
     assert [body.index(k) for k in order] == sorted(body.index(k) for k in order)
+
+
+def test_approval_check_is_emphasized_on_every_screen():
+    """허가·승인을 확인할 약은 안내서, 시간표, 상담에 같은 강조 상자로 보인다(12/28)."""
+    from pathlib import Path
+    html = Path("app/static/review.html").read_text(encoding="utf-8")
+    assert html.count("aprDiv(window.__g||{})") == 2 and "[aprDiv(g,true)]" in html
+    assert "병원과 약국에 꼭 확인하세요" in html and "승인 여부를 판정하지 않고" in html
+
+
+def test_each_document_keeps_its_own_diagnoses():
+    """서류가 바뀌면 앞 서류의 병명과 추가한 약을 비운다(12/28)."""
+    from pathlib import Path
+    html = Path("app/static/review.html").read_text(encoding="utf-8")
+    assert "function docSync(){if(MEMDOC===DOC)return;" in html
+    for f in ("load", "openGuide", "openSchedule", "openChat", "restoreExtra", "restoreDx", "restoreDxf"):
+        head = html[html.index(f"function {f}(){{"):][:60]
+        assert "docSync();" in head, f
+
+
+def test_nested_parentheses_are_removed_from_drug_names():
+    """'소라닙정200밀리그램(소라페닙토실레이트(미분화))'에서 닫는 괄호가 남아 '소라닙정200밀리그램)'으로 보이던 문제(12/28)."""
+    from app.services.chat_builder import PAREN_RE
+    from app.services.guide_builder import PAREN_RE_G
+    for pat in (PAREN_RE, PAREN_RE_G):
+        assert pat.sub("", "소라닙정200밀리그램(소라페닙토실레이트(미분화))") == "소라닙정200밀리그램"
+        assert pat.sub("", "이트랄정(이트라코나졸고체분산체)") == "이트랄정"

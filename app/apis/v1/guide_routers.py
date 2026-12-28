@@ -58,7 +58,7 @@ SQL_DUR_BY_INGR = r"""SELECT DISTINCT a.dur_type, a.prohbt_content, a.remark, a.
 
 
 SEQ_RE = re.compile(r"^\d{6,12}$")
-PAREN = re.compile(r"\(.*?\)")
+PAREN = re.compile(r"\((?:[^()]|\([^()]*\))*\)")
 
 
 class GuideBody(BaseModel):
