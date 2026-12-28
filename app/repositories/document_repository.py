@@ -7,7 +7,7 @@ from datetime import datetime
 from tortoise.transactions import in_transaction
 
 CONSENT_TERMS_VERSION = "doc-consent-v1-20261125"
-AI_CONSENT_VERSION = "ai-cross-border-v1-20261216"
+AI_CONSENT_VERSION = "ai-cross-border-v1-20261226"
 
 INSERT_CONSENT = """
 INSERT INTO consent_logs (user_id, consent_type, action, terms_version, channel, scope, document_id, user_agent)
@@ -93,6 +93,37 @@ async def save_structured(document_id, structured_json: str, visit_date, diagnos
         "UPDATE documents SET status = 'STRUCTURED', structured_json = $2::jsonb,"
         " visit_date = $3, diagnoses = $4::jsonb WHERE document_id = $1",
         [document_id, structured_json, visit_date, diagnoses_json])
+
+
+async def list_confirmed(user_id: int) -> list[dict]:
+    """약 확인을 마친 서류와 그 약 이름. 모르겠다고 남긴 약은 서류에 적힌 이름을 쓴다."""
+    from tortoise import connections
+    rows = await connections.get("default").execute_query_dict(
+        "SELECT d.document_id::text AS document_id, d.doc_type, d.visit_date, d.created_at,"
+        " coalesce(array_agg(coalesce(m.item_name, i.drug_name) ORDER BY i.line_no) FILTER (WHERE i.item_id IS NOT NULL), '{}') AS drugs"
+        "  FROM documents d LEFT JOIN document_items i ON i.document_id = d.document_id"
+        "  LEFT JOIN medicines m ON m.item_seq = i.matched_item_seq"
+        " WHERE d.user_id = $1 AND d.status = 'CONFIRMED' AND d.owner_check IN ('CONFIRMED_AUTO','CONFIRMED_SELF')"
+        " GROUP BY d.document_id ORDER BY d.created_at DESC LIMIT 50", [user_id])
+    return [dict(r, drugs=list(r["drugs"] or [])) for r in rows]
+
+
+async def reset_items(document_id) -> None:
+    """진료내역에서 약을 다시 고를 때 앞서 연결한 약을 지운다. 확인을 마친 서류는 건드리지 않는다."""
+    from tortoise import connections
+    await connections.get("default").execute_query_dict(
+        "DELETE FROM document_items i USING documents d WHERE i.document_id = $1 AND d.document_id = i.document_id"
+        " AND d.status IN ('STRUCTURED', 'MATCHED')", [document_id])
+
+
+async def set_dispensed_dates(document_id, dates: list[str | None]) -> None:
+    """진료내역에서 고른 약마다 조제일을 남긴다(dates는 약 순서). 시간표에서 남은 날수를 셀 때 쓴다."""
+    from tortoise import connections
+    conn = connections.get("default")
+    for no, d in enumerate(dates, start=1):
+        if d:
+            await conn.execute_query_dict("UPDATE document_items SET dispensed_date = $3::text::date WHERE document_id = $1 AND line_no = $2",
+                                          [document_id, no, d])
 
 
 async def update_diagnoses(document_id, user_id: int, diagnoses_json: str):

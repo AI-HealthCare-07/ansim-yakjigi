@@ -265,6 +265,15 @@ def identity_fp(lines: list[str], secret: str) -> dict:
     return fp
 
 
+def birth_fp(fp: dict | None, yymmdd: str, secret: str) -> dict:
+    """서류에 생년월일이 없을 때 PDF 비밀번호(생년월일)로 지문을 채운다. 서류에 적힌 생년월일이 있으면 그것을 쓴다."""
+    fp = dict(fp or {"b": None, "n": None, "y": None})
+    if not fp.get("b"):
+        fp.pop("a", None)
+        fp.update(b=_hmac(secret, "b", yymmdd), y=_hmac(secret, "y", yymmdd[:2]))
+    return fp
+
+
 def same_person(a: dict | None, b: dict | None) -> str:
     """SAME(생년월일·이름 모두 같음) / LIKELY(생년월일만 같고 이름 정보 없음) / DIFFERENT(생년월일이 다름) / UNKNOWN."""
     a, b = a or {}, b or {}

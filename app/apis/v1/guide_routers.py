@@ -43,7 +43,7 @@ SELECT warning_type, article_title, sentence, is_emergency, life_flags
 """
 SQL_SCHEDULE_ITEMS = """
 SELECT di.item_id, di.drug_name, di.matched_item_seq::text AS item_seq, m.item_name, di.dose_per_time, di.dose_unit, di.times_per_day,
-       di.total_days, di.timing_text, di.include_in_analysis
+       di.total_days, di.timing_text, di.include_in_analysis, di.dispensed_date
   FROM document_items di LEFT JOIN medicines m ON m.item_seq = di.matched_item_seq
  WHERE di.document_id = $1 ORDER BY di.line_no
 """
@@ -299,7 +299,7 @@ async def _build_easy(uid: int, document_id: uuid.UUID, extra_seqs: list[str], a
     rows = list(rows)
     have = {r["item_seq"] for r in rows}
     rows += [{"item_seq": q, "drug_name": None, "timing_text": None} for q in await _extra_seqs(conn, extra_seqs, have)]
-    if not ai:  # AI 미동의: 미리 만든(검증된) 설명이나 식약처 e약은요 원문을 그대로 보여 준다(12/16 E)
+    if not ai:  # AI 미동의: 식약처 허가 문서를 정해 둔 쉬운 문장으로 보여 준다(12/25)
         return _with_rx(await _easy_without_ai(conn, rows), rows)
     try:
         u = await conn.execute_query_dict("SELECT gender FROM users WHERE user_id = $1", [uid])

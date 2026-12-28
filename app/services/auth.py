@@ -3,9 +3,10 @@ from pydantic import EmailStr
 from starlette import status
 from tortoise.transactions import in_transaction
 
-from app.dtos.auth import LoginRequest, SignUpRequest
+from app.dtos.auth import LoginRequest, PasswordResetRequest, SignUpRequest
 from app.models.users import User
 from app.repositories.user_repository import UserRepository
+from app.services import recovery
 from app.services.jwt import JwtService
 from app.core.jwt.tokens import AccessToken, RefreshToken
 from app.core.utils.security import hash_password, verify_password
@@ -58,6 +59,20 @@ class AuthService:
             raise HTTPException(status_code=status.HTTP_423_LOCKED, detail="비활성화된 계정입니다.")
 
         return user
+
+    async def reset_password(self, data: PasswordResetRequest) -> str:
+        """복구 번호가 맞으면 새 비밀번호로 바꾸고 새 복구 번호를 돌려준다. 가입 여부를 알 수 없게 실패 문구는 하나로 쓴다."""
+        login_id = data.phone or str(data.email).lower()
+        if recovery.too_many_fails(login_id):
+            raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="여러 번 틀려 잠시 막았어요. 한 시간 뒤에 다시 시도해 주세요.")
+        user = await (self.user_repo.get_user_by_phone(data.phone) if data.phone else self.user_repo.get_user_by_email(login_id))
+        if not user or not user.is_active or not user.hashed_password or not recovery.code_matches(user.id, user.hashed_password, data.recovery_code):
+            recovery.note_fail(login_id)
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="아이디나 복구 번호가 맞지 않아요. 가장 최근에 받은 복구 번호인지 확인해 주세요.")
+        user.hashed_password = hash_password(data.password)
+        await user.save(update_fields=["hashed_password"])
+        recovery.clear_fails(login_id)
+        return recovery.recovery_code(user.id, user.hashed_password)
 
     async def login(self, user: User) -> dict[str, AccessToken | RefreshToken]:
         await self.user_repo.update_last_login(user.id)

@@ -5,7 +5,7 @@ from fastapi.responses import JSONResponse as Response
 
 from app.core import config
 from app.core.config import Env
-from app.dtos.auth import LoginRequest, LoginResponse, SignUpRequest, TokenRefreshResponse
+from app.dtos.auth import LoginRequest, LoginResponse, PasswordResetRequest, SignUpRequest, TokenRefreshResponse
 from app.services.auth import AuthService
 from app.services.jwt import JwtService
 
@@ -41,6 +41,15 @@ async def login(
         samesite="lax",
     )
     return resp
+
+
+@auth_router.post("/password/reset", status_code=status.HTTP_200_OK)
+async def reset_password(
+    request: PasswordResetRequest,
+    auth_service: Annotated[AuthService, Depends(AuthService)],
+) -> Response:
+    code = await auth_service.reset_password(request)
+    return Response(content={"detail": "비밀번호를 다시 정했어요.", "recovery_code": code}, status_code=status.HTTP_200_OK)
 
 
 @auth_router.get("/token/refresh", response_model=TokenRefreshResponse, status_code=status.HTTP_200_OK)

@@ -40,6 +40,21 @@ class LoginRequest(BaseModel):
         return self
 
 
+class PasswordResetRequest(BaseModel):
+    """비밀번호를 잊었을 때: 가입 때 받은 복구 번호로 새 비밀번호를 정한다(12/28)."""
+
+    email: EmailStr | None = None
+    phone: Phone | None = None
+    recovery_code: Annotated[str, Field(min_length=12, max_length=30)]
+    password: Annotated[str, Field(min_length=8, max_length=128), AfterValidator(validate_password)]
+
+    @model_validator(mode="after")
+    def _one_login_id(self):
+        if bool(self.email) == bool(self.phone):
+            raise ValueError("이메일과 휴대전화번호 중 하나를 골라 입력해 주세요.")
+        return self
+
+
 class LoginResponse(BaseModel):
     access_token: str
 

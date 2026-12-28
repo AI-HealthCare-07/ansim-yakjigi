@@ -366,6 +366,15 @@ def _dec(v):
     return None if v is None else Decimal(str(v))
 
 
+def fit_usage(d: dict) -> dict:
+    """저장할 수 없는 먹는 양·횟수·날수는 비운다(12/28, 연고의 1회 투약량이 0.004처럼 적힌 처방내역에서 저장이 멈추던 문제).
+    소수 둘째 자리로 줄였을 때 값이 달라지는 양도 비운다. 틀린 양을 보여 주지 않기 위해서다."""
+    dose, times, days = d.get("dose_per_time"), d.get("times_per_day"), d.get("total_days")
+    if dose is not None and not (0.01 <= float(dose) < 10000 and abs(round(float(dose), 2) - float(dose)) <= 0.02 * float(dose)):
+        dose = None
+    return dict(d, dose_per_time=dose, times_per_day=times if times and 1 <= times <= 12 else None, total_days=days if days and 1 <= days <= 365 else None)
+
+
 async def match_document(document_id, drugs: list[dict]) -> list[dict]:
     """구조화된 약 목록을 document_items에 저장하고 매칭한다. 문서 상태를 MATCHED로 바꾼다."""
     async with in_transaction() as conn:
@@ -374,7 +383,7 @@ async def match_document(document_id, drugs: list[dict]) -> list[dict]:
             [document_id])
         if not decided:  # 사용자가 이미 고른 줄이 있으면 목록을 그대로 둔다
             await conn.execute_query_dict("DELETE FROM document_items WHERE document_id = $1", [document_id])
-            for no, d in enumerate(drugs, start=1):
+            for no, d in enumerate(map(fit_usage, drugs), start=1):
                 m = await match_one(conn, d)
                 await conn.execute_query_dict(SQL_INSERT_ITEM, [
                     document_id, no, d.get("name"), d.get("edi_code"), (d.get("name") or "(이름 없음)"),

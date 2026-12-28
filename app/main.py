@@ -26,7 +26,7 @@ def _register_db_handlers() -> None:
     from app.services.ai_errors import DB_UNAVAILABLE
 
     async def _db_down(request: Request, exc: Exception):
-        logging.getLogger(__name__).error("DB 연결 실패: %s: %s", type(exc).__name__, exc)
+        logging.getLogger(__name__).error("DB 연결 실패: %s: %s", type(exc).__name__, str(exc).splitlines()[0][:200] if str(exc) else "")  # 둘째 줄에는 저장하려던 내용이 있어 남기지 않는다
         return JSONResponse(status_code=DB_UNAVAILABLE.status,
                             content={"error_code": DB_UNAVAILABLE.code, "message": DB_UNAVAILABLE.message})
 

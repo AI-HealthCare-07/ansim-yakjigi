@@ -59,3 +59,11 @@ def test_keep_taking_sentence_is_removed_only_when_a_banned_pair_exists():
     assert STOP not in a["approval_banner"] + a["off_label_note"] + a["approval_notes"][0]["text"]
     assert STOP in a["approval_notes"][1]["text"]
     assert drop_keep_taking(g([])) == g([])
+
+
+def test_half_tablet_is_not_read_as_five():
+    """음성: '0.5정'의 점에서 문장을 끊어 '다섯 알'로 읽던 문제(12/28). 음높이를 바꿔 소리가 떨리던 것도 되돌리지 않는다."""
+    from pathlib import Path
+    html = Path("app/static/review.html").read_text(encoding="utf-8")
+    assert r"split(/(?<=[.!?。])(?!\d)\s*/)" in html and "[^.!?。]{1,170}" not in html
+    assert ".pitch=" not in html

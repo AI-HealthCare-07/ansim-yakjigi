@@ -18,6 +18,10 @@ class UnsupportedPdf(Exception):
     """처방 표를 찾지 못했거나 필요한 머리글이 없다."""
 
 
+class HistoryWithoutDrugs(UnsupportedPdf):
+    """약 이름도 병명도 없는 진료내역(심평원 기본·세부 진료내역 등). 사진처럼 읽으면 진료 행위가 약으로 들어가므로 읽지 않는다(12/28)."""
+
+
 def _squash(s) -> str:
     return re.sub(r"\s+", "", str(s or ""))
 
@@ -26,12 +30,13 @@ def _squash(s) -> str:
 HEADERS = {
     # 머리글(공백 제거)에 이 글자가 들어 있으면 해당 칸으로 본다(합성·인쇄 잡음에 약하도록 '포함'으로 비교)
     "진료시작일": "date", "진료일자": "date", "조제일자": "date", "진료개시일": "date",
-    "병·의원&약국": "clinic", "의료기관": "clinic", "처방기관": "clinic",
+    "병·의원&약국": "clinic", "의료기관": "clinic", "요양기관": "clinic", "병의원": "clinic", "병·의원": "clinic", "병원명": "clinic", "처방기관": "clinic",
     "처방/조제": "kind", "진료형태": "kind",
     "약품명": "name",           # 약품명, 처방약품명, 투약약품명
     "성분명": "ingredient_en",
     "1회투약량": "dose", "1일투여횟수": "freq", "투약일수": "days",
     "용법": "usage",            # '3회/일 90일'
+    "진단명": "dz_name", "질병명": "dz_name", "상병코드": "kcd", "상병기호": "kcd", "질병분류기호": "kcd", "질병코드": "kcd",  # 기관마다 다른 이름(12/28)
     "주상병코드": "kcd", "주상병명": "dz_name", "상병명": "dz_name",   # 진단명이 있는 표(기본진료정보·진료내역·내원이력)
 }
 NAME_RE = re.compile(r"^(?P<name>[^()]+?)(?:\((?P<ingr>.*)\))?_\((?P<strength>[^()]*)\)$")
@@ -172,7 +177,7 @@ def extract_records(data: bytes) -> tuple[list[dict], list[dict]]:
         doc = pymupdf.open(stream=data, filetype="pdf")
     except Exception as e:  # noqa: BLE001
         raise UnsupportedPdf("PDF를 열 수 없어요") from e
-    drug_rows, dx_rows = [], []
+    drug_rows, dx_rows, plain_history = [], [], False
     for page in doc:
         chars = _page_chars(page)
         for t in page.find_tables():
@@ -189,6 +194,8 @@ def extract_records(data: bytes) -> tuple[list[dict], list[dict]]:
                     if cm2 and not _merged_header(tab2[0]):
                         tab, cm = tab2, cm2
             if not cm:
+                got = {v for c in tab[0] for k, v in HEADERS.items() if k in _squash(c)}
+                plain_history = plain_history or ("date" in got and bool(got & {"clinic", "kind"}))  # 처방전 표에는 진료일 칸이 없다
                 continue
             for r in tab[1:]:
                 rec = {k: (r[i] if i < len(r) else None) for i, k in cm.items()}
@@ -200,9 +207,27 @@ def extract_records(data: bytes) -> tuple[list[dict], list[dict]]:
                     dx_rows.append(rec)
                 if len(drug_rows) + len(dx_rows) > MAX_ROWS:
                     raise UnsupportedPdf("표가 너무 길어요")
+    if not drug_rows and not dx_rows and plain_history:
+        raise HistoryWithoutDrugs("진료내역에 약 이름과 병명이 없어요")
     if not drug_rows and not dx_rows:
         raise UnsupportedPdf("처방·진단 표를 찾지 못했어요")
     return drug_rows, dx_rows
+
+
+def is_history(drug_rows: list[dict], dx_rows: list[dict]) -> bool:
+    """줄마다 진료일·조제일이 적힌 표면 진료내역이다. 처방전 표에는 줄마다 날짜가 없다(12/27)."""
+    rows = drug_rows or dx_rows
+    dated = sum(bool(re.match(r"\d{4}-\d{2}-\d{2}$", _iso(r.get("date")))) for r in rows)
+    return bool(rows) and dated * 2 >= len(rows)
+
+
+# 심평원 표의 약 이름 칸은 '약이름(성분)_(10mg/1정)' 모양이다. 처방전과 약봉투에는 없다. 칸이 좁아 줄이 나뉜 것도 센다.
+HISTORY_CELL_RE = re.compile(r"[)）]?\s*_\s*[(（]")
+
+
+def looks_like_history(lines: list[str]) -> bool:
+    """사진이나 그림으로 된 진료내역 표인지. 글자 읽기로는 칸을 나눌 수 없어 순번이 먹는 양으로 들어가므로 쓰지 않는다."""
+    return sum(bool(HISTORY_CELL_RE.search(x or "")) for x in lines) >= 3
 
 
 def extract_rows(data: bytes) -> list[dict]:
@@ -224,11 +249,18 @@ def _kcd_code(raw) -> str | None:
     return c if "." in c or len(c) <= 3 else c[:3] + "." + c[3:]
 
 
+def _iso(v) -> str:
+    """'2026.12.01', '2026/12/01', '20261201'도 '2026-12-01'로 맞춘다. 날짜가 아니면 그대로 둔다."""
+    s = _squash(v)
+    m = re.match(r"(\d{4})[-./년]?(\d{2})[-./월]?(\d{2})", s)
+    return f"{m[1]}-{m[2]}-{m[3]}" if m else s
+
+
 def _visits(dx_rows: list[dict]) -> list[dict]:
     """진료 한 건마다 날짜·병원·병명(같은 날짜·병원·병명은 1건). 날짜별 분석에 쓴다."""
     seen, out = set(), []
     for r in dx_rows:
-        d = _squash(r.get("date"))
+        d = _iso(r.get("date"))
         d = d if re.match(r"\d{4}-\d{2}-\d{2}$", d) else None
         code = _kcd_code(r.get("kcd"))
         name = re.sub(r"[\r\n]+", "", str(r.get("dz_name") or "")).strip() or None
@@ -258,7 +290,7 @@ def parse_prescription_pdf(data: bytes) -> dict:
     items = []
     for r in rows:
         d = parse_drug_cell(r["name"])
-        d.update(date=_squash(r.get("date")), clinic=_squash(r.get("clinic")), kind=_squash(r.get("kind")),
+        d.update(date=_iso(r.get("date")), clinic=_squash(r.get("clinic")), kind=_squash(r.get("kind")),
                  dose_per_time=_num(r.get("dose")), times_per_day=int(_num(r.get("freq")) or 0) or None,
                  total_days=int(_num(r.get("days")) or 0) or None)
         u = USAGE_RE.search(_squash(r.get("usage")))  # 나의건강기록: '3회/일 90일'
@@ -276,6 +308,6 @@ def parse_prescription_pdf(data: bytes) -> dict:
     dates = [i["date"] for i in items if re.match(r"\d{4}-\d{2}-\d{2}$", i["date"] or "")]
     dx = _diagnoses(dx_rows)
     if not dates:  # 진단만 있는 문서: 진료일 칸에서 가져온다
-        dates = [d for d in (_squash(r.get("date")) for r in dx_rows) if re.match(r"\d{4}-\d{2}-\d{2}$", d)]
+        dates = [d for d in (_iso(r.get("date")) for r in dx_rows) if re.match(r"\d{4}-\d{2}-\d{2}$", d)]
     return {"format": "HIRA_PRESCRIPTION", "row_count": len(items), "rows": items, "drugs": drugs,
             "diagnoses": dx, "visits": _visits(dx_rows), "visit_date": max(dates) if dates else None}

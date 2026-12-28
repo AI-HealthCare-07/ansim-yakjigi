@@ -136,7 +136,14 @@ def build_table(items: list[dict], start_date=None, pair_rows: list[dict] | None
         for iid, _ in no_meal:
             ref_of.setdefault(iid, []).append(n)
     # 날짜별 칸(같은 날 같은 칸 = 같이 먹는 약)
-    max_days = min(MAX_DAYS, max([it.get("total_days") or 1 for it in usable if it["item_id"] in placed] or [0]))
+    sd = start_date if isinstance(start_date, _dt.date) else (_dt.date.fromisoformat(start_date) if start_date else None)
+
+    def shift(it):  # 진료내역에서 고른 약은 조제일이 서로 다르다. 표의 첫날보다 며칠 먼저 받았는지 뺀다(12/27)
+        got = it.get("dispensed_date")
+        got = _dt.date.fromisoformat(got) if isinstance(got, str) else got
+        return (got - sd).days if got and sd and got < sd else 0
+
+    max_days = min(MAX_DAYS, max([(it.get("total_days") or 1) + (shift(it) if it.get("total_days") else 0) for it in usable if it["item_id"] in placed] or [0]))
     no_days = any(it.get("total_days") is None for it in usable if it["item_id"] in placed)
     by_id = {it["item_id"]: it for it in usable}
     seq_of = {it["item_id"]: it.get("item_seq") for it in usable}
@@ -161,7 +168,7 @@ def build_table(items: list[dict], start_date=None, pair_rows: list[dict] | None
             if iid not in placed:
                 continue
             td = it.get("total_days")
-            if td is not None and d > td:
+            if td is not None and d > td + shift(it):
                 continue
             for k in placed[iid]:
                 cells[k].append(iid)
@@ -173,7 +180,6 @@ def build_table(items: list[dict], start_date=None, pair_rows: list[dict] | None
             rows[-1]["day_to"] = d
         else:
             rows.append({"sig": sig, "day_from": d, "day_to": d, "cells": cells})
-    sd = start_date if isinstance(start_date, _dt.date) else (_dt.date.fromisoformat(start_date) if start_date else None)
     out_rows = []
     for r in rows:
         cells = {}

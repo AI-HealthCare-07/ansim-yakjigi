@@ -1,0 +1,967 @@
+// 안심 약지기 - 복약이 ERD. dbdiagram.io에 붙여 넣으면 관계도가 그려진다. 실제 스키마(infra/db)에서 만들었다.
+
+Project ansim_yakjigi {
+  database_type: "PostgreSQL"
+}
+
+Table users {
+  user_id "bigint" [pk]
+  email "text" [unique]
+  phone "text" [unique]
+  password_hash "text"
+  birth_year "smallint" [not null]
+  name "text"
+  gender "text"
+  status "text" [not null]
+  is_demo "boolean" [not null]
+  is_managed "boolean" [not null]
+  last_login_at "timestamptz"
+  created_at "timestamptz" [not null]
+  updated_at "timestamptz" [not null]
+  Note: '회원'
+}
+
+Table user_profiles {
+  user_id "bigint" [pk]
+  pregnancy_status "text" [not null]
+  is_breastfeeding "boolean" [not null]
+  chronic_conditions "text[]" [not null]
+  allergies "text[]" [not null]
+  allergy_ingr_codes "text[]" [not null]
+  health_consent_log_id "bigint"
+  created_at "timestamptz" [not null]
+  updated_at "timestamptz" [not null]
+  Note: '건강 정보. 설계만 있고 서비스가 아직 쓰지 않음'
+}
+
+Table consent_logs {
+  consent_log_id "bigint" [pk]
+  user_id "bigint" [not null]
+  consent_type "text" [not null]
+  action "text" [not null]
+  terms_version "text" [not null]
+  channel "text" [not null]
+  ip_hash "text"
+  user_agent "text"
+  actor_user_id "bigint"
+  created_at "timestamptz" [not null]
+  scope "text" [not null]
+  document_id "uuid"
+  Note: '동의 기록'
+}
+
+Table social_accounts {
+  social_account_id "bigint" [pk]
+  user_id "bigint" [not null]
+  provider "text" [not null]
+  provider_user_id "text" [not null]
+  created_at "timestamptz" [not null]
+  Note: '소셜 로그인. 설계만 있고 서비스가 아직 쓰지 않음'
+}
+
+Table auth_refresh_tokens {
+  jti "uuid" [pk]
+  user_id "bigint" [not null]
+  token_hash "text" [not null]
+  issued_at "timestamptz" [not null]
+  expires_at "timestamptz" [not null]
+  revoked_at "timestamptz"
+  user_agent "text"
+  Note: '토큰 폐기 목록. 설계만 있고 서비스가 아직 쓰지 않음'
+}
+
+Table care_links {
+  care_link_id "bigint" [pk]
+  manager_user_id "bigint" [not null]
+  subject_user_id "bigint" [not null]
+  link_type "text" [not null]
+  relation "text" [not null]
+  scope "text" [not null]
+  consent_by "text" [not null]
+  consent_method "text" [not null]
+  status "text" [not null]
+  attested_at "timestamptz" [not null]
+  expires_at "timestamptz"
+  landline_check "text"
+  facility_type "text"
+  facility_name "text"
+  facility_phone "text"
+  notify_phone "text"
+  signature_path "text"
+  created_at "timestamptz" [not null]
+  revoked_at "timestamptz"
+  revoked_by "bigint"
+  Note: '가족·돌봄 연결'
+}
+
+Table care_share_codes {
+  care_share_code_id "bigint" [pk]
+  subject_user_id "bigint" [not null]
+  code_hash "text" [not null]
+  scope "text" [not null]
+  expires_at "timestamptz" [not null]
+  used_at "timestamptz"
+  failed_attempts "smallint" [not null]
+  created_at "timestamptz" [not null]
+  Note: '공유 번호'
+}
+
+Table care_access_logs {
+  care_access_log_id "bigint" [pk]
+  care_link_id "bigint"
+  actor_user_id "bigint" [not null]
+  subject_user_id "bigint" [not null]
+  method "text" [not null]
+  action "text" [not null]
+  created_at "timestamptz" [not null]
+  Note: '대신 이용한 기록'
+}
+
+Table user_reports {
+  report_id "bigint" [pk]
+  user_id "bigint" [not null]
+  kind "text" [not null]
+  screen "text" [not null]
+  document_id "uuid"
+  item_seq "text"
+  drug_name "text"
+  content "text" [not null]
+  status "text" [not null]
+  created_at "timestamptz" [not null]
+  updated_at "timestamptz" [not null]
+  Note: '이용자 신고'
+}
+
+Table deletion_logs {
+  deletion_id "bigint" [pk]
+  kind "text" [not null]
+  subject_hash "text" [not null]
+  deleted_counts "jsonb" [not null]
+  storage_paths "text[]" [not null]
+  created_at "timestamptz" [not null]
+  Note: '삭제 기록'
+}
+
+TableGroup "회원·동의·가족 돌봄" {
+  users
+  user_profiles
+  consent_logs
+  social_accounts
+  auth_refresh_tokens
+  care_links
+  care_share_codes
+  care_access_logs
+  user_reports
+  deletion_logs
+}
+
+Table documents {
+  document_id "uuid" [pk]
+  user_id "bigint" [not null]
+  consent_log_id "bigint" [not null]
+  doc_type "text" [not null]
+  source_track "text" [not null]
+  original_filename "text" [not null]
+  mime_type "text" [not null]
+  file_size_bytes "integer" [not null]
+  page_count "smallint"
+  file_sha256 "char(64)" [not null]
+  storage_path "text"
+  status "text" [not null]
+  extraction_method "text"
+  ocr_avg_confidence "numeric"
+  ocr_char_count "integer"
+  ocr_raw "jsonb"
+  patient_fp "jsonb"
+  structured_json "jsonb"
+  hospital_name "text"
+  visit_date "date"
+  diagnoses "jsonb"
+  error_code "text"
+  error_message "text"
+  extracted_at "timestamptz"
+  purge_after "timestamptz"
+  original_deleted_at "timestamptz"
+  confirmed_at "timestamptz"
+  created_at "timestamptz" [not null]
+  updated_at "timestamptz" [not null]
+  owner_check "text" [not null]
+  owner_confirmed_at "timestamptz"
+  Note: '올린 서류'
+}
+
+Table document_items {
+  item_id "bigint" [pk]
+  document_id "uuid" [not null]
+  line_no "smallint" [not null]
+  raw_text "text"
+  raw_drug_name "text"
+  raw_edi_code "text"
+  ocr_confidence "numeric"
+  drug_name "text" [not null]
+  edi_code "char(9)"
+  dose_per_time "numeric"
+  dose_unit "text"
+  times_per_day "smallint"
+  total_days "smallint"
+  timing_text "text"
+  dispensed_date "date"
+  matched_item_seq "item_seq_t(100)"
+  match_method "text" [not null]
+  match_score "numeric"
+  match_candidates "jsonb"
+  needs_review "boolean" [not null]
+  is_user_edited "boolean" [not null]
+  user_confirmed "boolean" [not null]
+  include_in_analysis "boolean" [not null]
+  confirmed_at "timestamptz"
+  created_at "timestamptz" [not null]
+  updated_at "timestamptz" [not null]
+  confirmed_by "text"
+  ai_excluded "boolean" [not null]
+  Note: '서류의 약'
+}
+
+Table ocr_typo_dictionary {
+  typo_id "bigint" [pk]
+  wrong_text "text" [not null]
+  correct_text "text" [not null]
+  source "text" [not null]
+  approved "boolean" [not null]
+  hit_count "integer" [not null]
+  from_item_id "bigint"
+  created_at "timestamptz" [not null]
+  Note: '오독 사전. 설계만 있고 서비스가 아직 쓰지 않음'
+}
+
+Table medication_schedules {
+  schedule_id "bigint" [pk]
+  user_id "bigint" [not null]
+  document_id "uuid" [not null]
+  item_id "bigint" [not null]
+  guide_id "uuid"
+  slot "text" [not null]
+  meal_relation "text" [not null]
+  offset_minutes "smallint"
+  dose_label "text" [not null]
+  source_text "text"
+  mapping_rule "text" [not null]
+  start_date "date"
+  end_date "date"
+  created_at "timestamptz" [not null]
+  slot_source "text" [not null]
+  Note: '복약 시간표. 설계만 있고 서비스가 아직 쓰지 않음'
+}
+
+Table dur_alerts {
+  alert_id "bigint" [pk]
+  document_id "uuid" [not null]
+  item_id_a "bigint" [not null]
+  item_id_b "bigint"
+  dur_rule_id "bigint" [not null]
+  dur_type "text" [not null]
+  trigger_reason "text" [not null]
+  matched_code_a "text"
+  matched_code_b "text"
+  user_age "smallint"
+  created_at "timestamptz" [not null]
+  period_check_needed "boolean" [not null]
+  Note: '처방별 금기 경고. 설계만 있고 서비스가 아직 쓰지 않음'
+}
+
+TableGroup "서류·복약 시간표" {
+  documents
+  document_items
+  ocr_typo_dictionary
+  medication_schedules
+  dur_alerts
+}
+
+Table guides {
+  guide_id "uuid" [pk]
+  user_id "bigint" [not null]
+  document_id "uuid" [not null]
+  cache_key "char(64)" [not null]
+  status "text" [not null]
+  pii_mask_counts "jsonb" [not null]
+  input_snapshot "jsonb" [not null]
+  data_versions_used "jsonb" [not null]
+  emergency_notice "text" [not null]
+  sections "jsonb" [not null]
+  content_md "text"
+  disclaimer "text" [not null]
+  safety_passed "boolean" [not null]
+  removed_unsupported "smallint" [not null]
+  removed_assertive "smallint" [not null]
+  llm_model "text"
+  prompt_version "text" [not null]
+  latency_ms "integer"
+  input_tokens "integer"
+  output_tokens "integer"
+  regenerated_from "uuid"
+  error_code "text"
+  created_at "timestamptz" [not null]
+  updated_at "timestamptz" [not null]
+  Note: '안내서. 설계만 있고 서비스가 아직 쓰지 않음'
+}
+
+Table guide_feedback {
+  feedback_id "bigint" [pk]
+  guide_id "uuid" [not null]
+  user_id "bigint" [not null]
+  rating "smallint" [not null]
+  comment "text"
+  created_at "timestamptz" [not null]
+  Note: '안내서 의견. 설계만 있고 서비스가 아직 쓰지 않음'
+}
+
+Table evidence_citations {
+  citation_id "bigint" [pk]
+  guide_id "uuid"
+  message_id "bigint"
+  ref_no "smallint" [not null]
+  source_kind "text" [not null]
+  item_seq "item_seq_t(100)"
+  warning_id "bigint"
+  chunk_id "bigint"
+  dur_rule_id "bigint"
+  data_version_id "bigint"
+  similarity "numeric"
+  source_title "text" [not null]
+  source_url "text"
+  quoted_text "text" [not null]
+  base_date "date"
+  created_at "timestamptz" [not null]
+  Note: '근거 인용'
+}
+
+Table chat_sessions {
+  session_id "uuid" [pk]
+  user_id "bigint" [not null]
+  document_id "uuid"
+  guide_id "uuid"
+  title "text"
+  context_snapshot "jsonb" [not null]
+  recommended_presets "text[]" [not null]
+  summary "text"
+  summarized_upto_msg_id "bigint"
+  message_count "integer" [not null]
+  status "text" [not null]
+  created_at "timestamptz" [not null]
+  last_message_at "timestamptz"
+  Note: '상담방'
+}
+
+Table chat_messages {
+  message_id "bigint" [pk]
+  session_id "uuid" [not null]
+  role "text" [not null]
+  input_mode "text"
+  preset_code "text"
+  content "text" [not null]
+  pii_mask_counts "jsonb" [not null]
+  safety_label "text"
+  safety_rule_hit "text"
+  is_refusal "boolean" [not null]
+  answer_status "text"
+  follow_up_presets "text[]" [not null]
+  visit_questions "jsonb"
+  disclaimer_shown "boolean" [not null]
+  llm_model "text"
+  latency_ms "integer"
+  input_tokens "integer"
+  output_tokens "integer"
+  created_at "timestamptz" [not null]
+  Note: '상담 메시지'
+}
+
+Table chat_preset_questions {
+  preset_code "text" [pk]
+  category "text" [not null]
+  question_text "text" [not null]
+  show_when "jsonb" [not null]
+  sort_order "smallint" [not null]
+  is_active "boolean" [not null]
+  Note: '추천 질문'
+}
+
+Table ai_output_reports {
+  report_id "bigint" [pk]
+  user_id "bigint" [not null]
+  guide_id "uuid"
+  message_id "bigint"
+  reason_code "text" [not null]
+  detail "text"
+  status "text" [not null]
+  resolution_note "text"
+  created_at "timestamptz" [not null]
+  resolved_at "timestamptz"
+  Note: 'AI 답변 신고. 설계만 있고 서비스가 아직 쓰지 않음'
+}
+
+Table pipeline_metrics {
+  metric_id "bigint" [pk]
+  document_id "uuid"
+  guide_id "uuid"
+  session_id "uuid"
+  stage "text" [not null]
+  duration_ms "integer" [not null]
+  success "boolean" [not null]
+  error_code "text"
+  created_at "timestamptz" [not null]
+  Note: '단계별 시간. 설계만 있고 서비스가 아직 쓰지 않음'
+}
+
+Table kb_documents {
+  kb_doc_id "bigint" [pk]
+  data_version_id "bigint"
+  source_org "text" [not null]
+  disease_name "text" [not null]
+  kcd_codes "text[]" [not null]
+  title "text" [not null]
+  source_url "text" [not null, unique]
+  license_note "text"
+  raw_text "text" [not null]
+  fetched_at "timestamptz" [not null]
+  created_at "timestamptz" [not null]
+  Note: '생활 수칙 원문. 설계만 있고 서비스가 아직 쓰지 않음'
+}
+
+Table kb_chunks {
+  chunk_id "bigint" [pk]
+  kb_doc_id "bigint" [not null]
+  chunk_no "integer" [not null]
+  section_title "text"
+  content "text" [not null]
+  token_count "integer"
+  embedding "vector(384)"
+  embedding_model "text" [not null]
+  content_tsv "tsvector"
+  created_at "timestamptz" [not null]
+  Note: '생활 수칙 조각. 설계만 있고 서비스가 아직 쓰지 않음'
+}
+
+TableGroup "안내서·상담" {
+  guides
+  guide_feedback
+  evidence_citations
+  chat_sessions
+  chat_messages
+  chat_preset_questions
+  ai_output_reports
+  pipeline_metrics
+  kb_documents
+  kb_chunks
+}
+
+Table medicines {
+  item_seq "varchar(100)" [pk]
+  item_name "text"
+  entp_name "text"
+  item_eng_name "text"
+  entp_eng_name "text"
+  entp_seq "text"
+  entp_no "text"
+  item_permit_date "text"
+  induty "text"
+  prdlst_stdr_code "text"
+  spclty_pblc "text"
+  prduct_type "text"
+  prduct_prmisn_no "text"
+  item_ingr_name "text"
+  item_ingr_cnt "text"
+  big_prdt_img_url "text"
+  permit_kind_code "text"
+  cancel_date "text"
+  cancel_name "text"
+  edi_code "text"
+  bizrno "text"
+  efcy_qesitm "text"
+  use_method_qesitm "text"
+  atpn_warn_qesitm "text"
+  atpn_qesitm "text"
+  intrc_qesitm "text"
+  se_qesitm "text"
+  deposit_method_qesitm "text"
+  open_de "text"
+  update_de "text"
+  easy_drug_img_url "text"
+  item_image "text"
+  chart "text"
+  print_front "text"
+  print_back "text"
+  drug_shape "text"
+  color_class1 "text"
+  color_class2 "text"
+  line_front "text"
+  line_back "text"
+  leng_long "text"
+  leng_short "text"
+  thick "text"
+  img_regist_ts "text"
+  class_no "text"
+  class_name "text"
+  etc_otc_name "text"
+  form_code_name "text"
+  mark_code_front_anal "text"
+  mark_code_back_anal "text"
+  mark_code_front_img "text"
+  mark_code_back_img "text"
+  change_date "text"
+  bar_code "text"
+  material_name "text"
+  ee_doc_id "text"
+  ud_doc_id "text"
+  nb_doc_id "text"
+  insert_file "text"
+  storage_method "text"
+  valid_term "text"
+  reexam_target "text"
+  reexam_date "text"
+  pack_unit "text"
+  type_code "text"
+  type_name "text"
+  created_at "timestamptz"
+  updated_at "timestamptz"
+  Note: '의약품'
+}
+
+Table medicine_edi_codes {
+  id "bigint" [pk]
+  item_seq "varchar(20)" [not null]
+  edi_code "varchar(20)" [not null]
+  main_ingredient_code "varchar(20)"
+  ingredient_group_code "varchar(10)"
+  product_name_hira "varchar(255)"
+  max_price "integer"
+  created_at "timestamp"
+  ingredient_source_list "text"
+  ingredient_in_current_list "boolean"
+  ingredient_code_prev "text"
+  ingredient_code_changed_at "timestamptz"
+  Note: '보험코드'
+}
+
+Table drug_warnings {
+  warning_id "bigint" [pk]
+  item_seq "item_seq_t(100)" [not null]
+  data_version_id "bigint"
+  source_code "text" [not null]
+  article_seq "smallint" [not null]
+  sentence_seq "smallint" [not null]
+  article_title "text" [not null]
+  warning_type "text" [not null]
+  life_flags "text[]" [not null]
+  is_emergency "boolean" [not null]
+  sentence "text" [not null]
+  matched_terms "text[]" [not null]
+  created_at "timestamptz" [not null]
+  Note: '허가 주의사항'
+}
+
+Table medicine_easy_texts {
+  item_seq "item_seq_t(100)" [pk]
+  efficacy "text"
+  usage "text"
+  caution "text"
+  generator "text" [not null]
+  model_name "text"
+  prompt_version "text"
+  source_change_date "date"
+  data_version_id "bigint"
+  validated "boolean" [not null]
+  validation_note "text"
+  created_at "timestamptz" [not null]
+  updated_at "timestamptz" [not null]
+  Note: '쉬운 약 설명'
+}
+
+Table medicine_permit_detail {
+  item_seq "text" [pk]
+  ee_doc_data "text"
+  ud_doc_data "text"
+  nb_doc_data "text"
+  main_item_ingr "text"
+  atc_code "text"
+  edi_code "text"
+  chart "text"
+  storage_method "text"
+  valid_term "text"
+  change_date "text"
+  source_label "text" [not null]
+  fetched_at "timestamptz" [not null]
+  Note: '허가 상세 원문'
+}
+
+Table medicine_permit_detail_history {
+  id "bigint" [pk]
+  item_seq "text" [not null]
+  content_hash "text" [not null]
+  ee_doc_data "text"
+  ud_doc_data "text"
+  nb_doc_data "text"
+  main_item_ingr "text"
+  atc_code "text"
+  edi_code "text"
+  chart "text"
+  storage_method "text"
+  valid_term "text"
+  change_date "text"
+  source_label "text" [not null]
+  fetched_at "timestamptz" [not null]
+  Note: '허가 변경 이력'
+}
+
+Table medicine_permit_flags {
+  item_seq "text" [pk]
+  rare_drug_yn "text"
+  atc_code "text"
+  newdrug_class_name "text"
+  loaded_at "timestamptz" [not null]
+  Note: '희귀약 표시'
+}
+
+Table medicine_permit_ingredients {
+  item_seq "text" [not null]
+  m_code "text" [not null]
+  ingr_name "text"
+  indexes {
+    (item_seq, m_code) [pk]
+  }
+  Note: '허가 원료'
+}
+
+Table medicine_std_codes {
+  item_seq "item_seq_t(100)" [not null]
+  generic_code "text" [not null]
+  source_file "text" [not null]
+  loaded_at "timestamptz" [not null]
+  indexes {
+    (item_seq, generic_code) [pk]
+  }
+  Note: '일반명코드'
+}
+
+Table data_versions {
+  data_version_id "bigint" [pk]
+  source_code "text" [not null, unique]
+  source_name "text" [not null]
+  provider "text" [not null]
+  target_table "text"
+  api_endpoint_key "text"
+  base_label "text"
+  base_date "date"
+  fetched_at "timestamptz" [not null]
+  verified_at "timestamptz"
+  record_count "integer"
+  valid_count "integer"
+  is_current "boolean" [not null]
+  note "text"
+  created_at "timestamptz" [not null]
+  Note: '자료 기준일'
+}
+
+TableGroup "의약품 자료" {
+  medicines
+  medicine_edi_codes
+  drug_warnings
+  medicine_easy_texts
+  medicine_permit_detail
+  medicine_permit_detail_history
+  medicine_permit_flags
+  medicine_permit_ingredients
+  medicine_std_codes
+  data_versions
+}
+
+Table dur_rules {
+  id "bigint" [pk]
+  dur_type "varchar(30)" [not null]
+  ingr_code_a "varchar(20)"
+  edi_code_a "varchar(20)"
+  ingr_name_a "text"
+  ingr_code_b "varchar(20)"
+  edi_code_b "varchar(20)"
+  ingr_name_b "text"
+  grade "varchar(20)"
+  age_limit "varchar(50)"
+  max_daily_dose "varchar(100)"
+  max_duration_days "integer"
+  prohibition_content "text"
+  remark "text"
+  created_at "timestamp"
+  dur_rule_id "bigint" [not null, unique]
+  Note: 'DUR 성분 규칙'
+}
+
+Table dur_api_loads {
+  batch_id "bigint" [pk]
+  loaded_at "timestamptz" [not null]
+  source_dir "text"
+  note "text"
+  Note: 'DUR 적재 이력'
+}
+
+Table dur_api_items {
+  row_hash "text" [pk]
+  dur_type "text" [not null]
+  item_seq "text" [not null]
+  item_name "text"
+  ingr_code "text"
+  ingr_name "text"
+  main_ingr "text"
+  mix_type "text"
+  prohbt_content "text"
+  remark "text"
+  effect_name "text"
+  notification_date "text"
+  change_date "text"
+  class_code "text"
+  etc_otc_name "text"
+  entp_name "text"
+  first_batch "bigint"
+  last_batch "bigint"
+  Note: 'DUR 품목 금기·주의'
+}
+
+Table dur_api_pairs {
+  row_hash "text" [pk]
+  dur_seq "text"
+  item_seq_a "text" [not null]
+  ingr_code_a "text"
+  main_ingr_a "text"
+  item_seq_b "text"
+  ingr_code_b "text"
+  main_ingr_b "text"
+  prohbt_content "text"
+  remark "text"
+  notification_date "text"
+  change_date_a "text"
+  change_date_b "text"
+  first_batch "bigint"
+  last_batch "bigint"
+  Note: 'DUR 병용 금기 쌍'
+}
+
+Table benefit_list_versions {
+  list_month "text" [pk]
+  base_date "date" [not null]
+  source_file "text" [not null]
+  sheet_name "text"
+  row_count "integer" [not null]
+  loaded_at "timestamptz" [not null]
+  Note: '급여목록 판'
+}
+
+Table benefit_list_entries {
+  list_month "text" [not null]
+  edi_code "text" [not null]
+  main_ingredient_code "text"
+  same_form_code "text"
+  ingredient_name "text"
+  product_name "text"
+  company_name "text"
+  note "text"
+  indexes {
+    (list_month, edi_code) [pk]
+  }
+  Note: '급여목록 항목'
+}
+
+Table approval_check_drugs {
+  id "bigint" [pk]
+  category "text" [not null]
+  match_kind "text" [not null]
+  match_value "text" [not null]
+  source_title "text" [not null]
+  source_note "text"
+  loaded_at "timestamptz" [not null]
+  Note: '승인 확인 약'
+}
+
+Table drug_max_dose {
+  row_hash "text" [pk]
+  cpnt_cd "text"
+  cpnt_kor_nm "text"
+  cpnt_eng_nm "text"
+  foml_cd "text"
+  foml_nm "text"
+  route "text"
+  max_qy_unit "text"
+  max_qy "numeric"
+  loaded_at "timestamptz" [not null]
+  Note: '1일 최대 용량. 설계만 있고 서비스가 아직 쓰지 않음'
+}
+
+Table drug_reevaluation {
+  row_hash "text" [pk]
+  entp_name "text"
+  entp_no "text"
+  bizrno "text"
+  item_name "text"
+  item_no "text"
+  class_no_nm "text"
+  item_permit_date "text"
+  submit_doc_nm "text"
+  reevalt_year "text"
+  result_date "text"
+  loaded_at "timestamptz" [not null]
+  item_seq "varchar(100)"
+  link_method "text"
+  Note: '재평가 약. 설계만 있고 서비스가 아직 쓰지 않음'
+}
+
+Table kcd_codes {
+  sick_cd "text" [pk]
+  name_ko "text" [not null]
+  name_en "text"
+  complete_flag "text"
+  main_flag "text"
+  cdd_class "text"
+  sex_flag "text"
+  max_age "smallint"
+  min_age "smallint"
+  oriental_type "text"
+  source_label "text" [not null]
+  loaded_at "timestamptz" [not null]
+  Note: '질병분류기호'
+}
+
+TableGroup "DUR·심평원 자료" {
+  dur_rules
+  dur_api_loads
+  dur_api_items
+  dur_api_pairs
+  benefit_list_versions
+  benefit_list_entries
+  approval_check_drugs
+  drug_max_dose
+  drug_reevaluation
+  kcd_codes
+}
+
+Ref: medicine_edi_codes.item_seq > medicines.item_seq [delete: cascade]
+
+Ref: auth_refresh_tokens.user_id > users.user_id [delete: cascade]
+
+Ref: medication_schedules.guide_id > guides.guide_id [delete: set null]
+
+Ref: social_accounts.user_id > users.user_id [delete: cascade]
+
+Ref: consent_logs.user_id > users.user_id [delete: cascade]
+
+Ref: consent_logs.actor_user_id > users.user_id [delete: set null]
+
+Ref: user_profiles.user_id - users.user_id [delete: cascade]
+
+Ref: user_profiles.health_consent_log_id > consent_logs.consent_log_id [delete: set null]
+
+Ref: benefit_list_entries.list_month > benefit_list_versions.list_month
+
+Ref: documents.user_id > users.user_id [delete: cascade]
+
+Ref: documents.consent_log_id > consent_logs.consent_log_id
+
+Ref: ocr_typo_dictionary.from_item_id > document_items.item_id [delete: set null]
+
+Ref: document_items.document_id > documents.document_id [delete: cascade]
+
+Ref: document_items.matched_item_seq > medicines.item_seq [delete: set null]
+
+Ref: medication_schedules.user_id > users.user_id [delete: cascade]
+
+Ref: medication_schedules.document_id > documents.document_id [delete: cascade]
+
+Ref: medication_schedules.item_id > document_items.item_id [delete: cascade]
+
+Ref: drug_warnings.item_seq > medicines.item_seq [delete: cascade]
+
+Ref: drug_warnings.data_version_id > data_versions.data_version_id [delete: set null]
+
+Ref: dur_alerts.document_id > documents.document_id [delete: cascade]
+
+Ref: dur_alerts.item_id_a > document_items.item_id [delete: cascade]
+
+Ref: dur_alerts.item_id_b > document_items.item_id [delete: cascade]
+
+Ref: dur_alerts.dur_rule_id > dur_rules.dur_rule_id [delete: cascade]
+
+Ref: kb_documents.data_version_id > data_versions.data_version_id [delete: set null]
+
+Ref: kb_chunks.kb_doc_id > kb_documents.kb_doc_id [delete: cascade]
+
+Ref: guides.user_id > users.user_id [delete: cascade]
+
+Ref: guides.document_id > documents.document_id [delete: cascade]
+
+Ref: guides.regenerated_from > guides.guide_id [delete: set null]
+
+Ref: guide_feedback.guide_id > guides.guide_id [delete: cascade]
+
+Ref: guide_feedback.user_id > users.user_id [delete: cascade]
+
+Ref: chat_sessions.user_id > users.user_id [delete: cascade]
+
+Ref: chat_sessions.document_id > documents.document_id [delete: cascade]
+
+Ref: chat_sessions.guide_id > guides.guide_id [delete: set null]
+
+Ref: chat_messages.session_id > chat_sessions.session_id [delete: cascade]
+
+Ref: chat_messages.preset_code > chat_preset_questions.preset_code [delete: set null]
+
+Ref: evidence_citations.guide_id > guides.guide_id [delete: cascade]
+
+Ref: evidence_citations.message_id > chat_messages.message_id [delete: cascade]
+
+Ref: evidence_citations.item_seq > medicines.item_seq [delete: set null]
+
+Ref: evidence_citations.warning_id > drug_warnings.warning_id [delete: set null]
+
+Ref: evidence_citations.chunk_id > kb_chunks.chunk_id [delete: set null]
+
+Ref: evidence_citations.dur_rule_id > dur_rules.dur_rule_id [delete: set null]
+
+Ref: evidence_citations.data_version_id > data_versions.data_version_id [delete: set null]
+
+Ref: ai_output_reports.user_id > users.user_id [delete: cascade]
+
+Ref: ai_output_reports.guide_id > guides.guide_id [delete: cascade]
+
+Ref: ai_output_reports.message_id > chat_messages.message_id [delete: cascade]
+
+Ref: pipeline_metrics.document_id > documents.document_id [delete: set null]
+
+Ref: pipeline_metrics.guide_id > guides.guide_id [delete: set null]
+
+Ref: pipeline_metrics.session_id > chat_sessions.session_id [delete: set null]
+
+Ref: consent_logs.document_id > documents.document_id [delete: set null]
+
+Ref: care_links.manager_user_id > users.user_id [delete: cascade]
+
+Ref: care_links.subject_user_id > users.user_id [delete: cascade]
+
+Ref: care_share_codes.subject_user_id > users.user_id [delete: cascade]
+
+Ref: care_access_logs.care_link_id > care_links.care_link_id [delete: cascade]
+
+Ref: care_access_logs.subject_user_id > users.user_id [delete: cascade]
+
+Ref: user_reports.user_id > users.user_id [delete: cascade]
+
+Ref: user_reports.document_id > documents.document_id [delete: set null]
+
+Ref: dur_api_items.first_batch > dur_api_loads.batch_id
+
+Ref: dur_api_items.last_batch > dur_api_loads.batch_id
+
+Ref: dur_api_pairs.first_batch > dur_api_loads.batch_id
+
+Ref: dur_api_pairs.last_batch > dur_api_loads.batch_id
+
+Ref: drug_reevaluation.item_seq > medicines.item_seq [delete: set null]
+
+Ref: medicine_easy_texts.item_seq - medicines.item_seq [delete: cascade]
+
+Ref: medicine_easy_texts.data_version_id > data_versions.data_version_id [delete: set null]

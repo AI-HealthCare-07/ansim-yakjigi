@@ -3,6 +3,7 @@ from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, EmailStr, Field
 
+from app.core.validators import validate_password
 from app.dtos.base import BaseSerializerModel
 from app.models.users import Gender
 
@@ -27,6 +28,17 @@ class UserUpdateRequest(BaseModel):
         Gender | None,
         Field(None, description="'M', 'F' 또는 'OTHER'"),
     ]
+
+
+class PasswordChangeRequest(BaseModel):
+    """로그인한 회원이 지금 비밀번호를 확인하고 바꾼다(12/28). 새 비밀번호 규칙은 가입할 때와 같다."""
+
+    current_password: Annotated[str, Field(min_length=1, max_length=128)]
+    password: Annotated[str, Field(min_length=8, max_length=128), AfterValidator(validate_password)]
+
+
+class RecoveryCodeRequest(BaseModel):
+    current_password: Annotated[str, Field(min_length=1, max_length=128)]
 
 
 class UserInfoResponse(BaseSerializerModel):
