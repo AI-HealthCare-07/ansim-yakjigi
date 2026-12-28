@@ -691,7 +691,7 @@ function pk2Draw(){const b=$("#pick2");if(!b)return;const f=$("#file").files[0],
   $("#pk2Cam").textContent=other==="진단서"?"진단서 사진 찍기":"처방전·약봉투 사진 찍기";$("#pk2File").textContent=other==="진단서"?"진단서 파일 선택하기":"처방전·약봉투 파일 선택하기";
   $("#pkRole").textContent=mine;
   $("#pk2List").innerHTML=F2.map((x,i)=>`<div class="hps"><span><span class="rl">${other}</span><b>${esc(x.name)}</b></span><button type="button" class="btn sub" data-f2="${i}" aria-label="${esc(x.name)} 빼기">빼기</button></div>`).join("")
-    +(f&&F2.length?`<button type="button" class="lnk" id="pk2Swap">약 서류와 진단서가 바뀌었어요</button>`:"")+(!f&&F2.length?`<p class="note">위에서 ${mine}도 골라 주세요.</p>`:"");
+    +(f&&F2.length?`<button type="button" class="lnk" id="pk2Swap">약 서류와 진단서 서로 바꾸기</button>`:"")+(!f&&F2.length?`<p class="note">위에서 ${mine}도 골라 주세요.</p>`:"");
   $("#pk2List").querySelectorAll("[data-f2]").forEach(x=>x.onclick=()=>{F2.splice(+x.dataset.f2,1);pickDraw()});
   const sw=$("#pk2Swap");if(sw)sw.onclick=()=>{const m=$("#file").files[0];setMain(F2[0]);F2=[m,...F2.slice(1)];pickDraw()};
   const full=F2.length>=(dx?1:MAX_DX);$("#pk2Cam").disabled=$("#pk2File").disabled=full;$("#go").textContent=f&&F2.length?`서류 ${F2.length+1}장 읽기 시작`:"글자 읽기 시작"}
@@ -1721,7 +1721,7 @@ async function meOpen(){const d=document.querySelector(".acctm");if(d)d.open=fal
     <label for="meName">이름</label><input id="meName" maxlength="20" value="${esc(m.name||"")}">
     <label for="meSex">성별</label><select id="meSex"><option value="F"${m.gender==="F"?" selected":""}>여성</option><option value="M"${m.gender==="M"?" selected":""}>남성</option><option value="OTHER"${m.gender==="OTHER"?" selected":""}>기타</option></select>
     <label for="meBirth">생년월일 <span class="note">(가입할 때처럼 출생 연도만 저장해요${m.birth_year?` · 지금 저장된 출생 연도: ${esc(String(m.birth_year))}년`:""})</span></label><input id="meBirth" type="date">
-    <p class="note">로그인에 쓰는 ${m.phone?"휴대전화번호":"이메일"}는 여기서 바꾸지 않아요.</p>
+    <p class="note">로그인에 쓰는 ${m.phone?"휴대전화번호는":"이메일은"} 여기서 바꾸지 않아요.</p>
     <div id="meErr" role="alert" style="color:#c0392b"></div>
     <button class="btn" type="button" id="meSave">수정하기</button> <button class="btn sub" type="button" onclick="$('#meBox').classList.add('hide')">닫기</button>`;
   $("#meSave").onclick=async()=>{const err=$("#meErr");err.textContent="";const body={gender:$("#meSex").value};
