@@ -80,3 +80,15 @@ def test_nested_parentheses_are_removed_from_drug_names():
     for pat in (PAREN_RE, PAREN_RE_G):
         assert pat.sub("", "소라닙정200밀리그램(소라페닙토실레이트(미분화))") == "소라닙정200밀리그램"
         assert pat.sub("", "이트랄정(이트라코나졸고체분산체)") == "이트랄정"
+
+
+def test_voice_hint_has_no_health_info_and_yields_to_guide():
+    """안내서를 열 때 하는 말에는 약·병 이름을 넣지 않고, [안내 듣기]를 누르면 바로 안내서를 읽는다."""
+    from pathlib import Path
+    html = Path("app/static/review.html").read_text(encoding="utf-8")
+    hint = html[html.index("function voiceHint(){") : html.index("function hintStop(){")]
+    assert "안내 듣기를 눌러 주세요" in hint
+    assert "__g" not in hint and "speakText" not in hint
+    assert '$("#showGuide").onclick=async()=>{voiceHint();' in html
+    speak = html[html.index("function speak(g){") :][:500]
+    assert speak.index("hintStop()") < speak.index("y.speaking||y.pending")
