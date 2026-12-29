@@ -4,7 +4,7 @@
  "settings": {
   "originX": 0,
   "originY": 0,
-  "zoomLevel": 0.2,
+  "zoomLevel": 0.8,
   "show": 485,
   "database": 16,
   "databaseName": "ansim_yakjigi",
@@ -145,6 +145,13 @@
    "grp3",
    "grp4",
    "grp5"
+  ],
+  "memoIds": [
+   "memogrp1",
+   "memogrp2",
+   "memogrp3",
+   "memogrp4",
+   "memogrp5"
   ]
  },
  "collections": {
@@ -152,7 +159,7 @@
    "03hhe1agbvzn812tjav7t0fb5": {
     "id": "03hhe1agbvzn812tjav7t0fb5",
     "name": "users",
-    "comment": "회원",
+    "comment": "회원(안심이님)",
     "columnIds": [
      "03hhe1agc1fzoblvgadbdvnby",
      "03hhe1agc1fzoblvgag32f6b3",
@@ -170,7 +177,7 @@
     ],
     "ui": {
      "x": 630,
-     "y": 190,
+     "y": 420,
      "color": "#3b78b5"
     },
     "groupId": "grp1"
@@ -192,7 +199,7 @@
     ],
     "ui": {
      "x": 630,
-     "y": 610,
+     "y": 840,
      "color": "#3b78b5"
     },
     "groupId": "grp1"
@@ -217,7 +224,7 @@
     ],
     "ui": {
      "x": 1150,
-     "y": 190,
+     "y": 420,
      "color": "#3b78b5"
     },
     "groupId": "grp1"
@@ -235,7 +242,7 @@
     ],
     "ui": {
      "x": 630,
-     "y": 1210,
+     "y": 1440,
      "color": "#3b78b5"
     },
     "groupId": "grp1"
@@ -255,7 +262,7 @@
     ],
     "ui": {
      "x": 630,
-     "y": 934,
+     "y": 1164,
      "color": "#3b78b5"
     },
     "groupId": "grp1"
@@ -288,7 +295,7 @@
     ],
     "ui": {
      "x": 110,
-     "y": 190,
+     "y": 420,
      "color": "#3b78b5"
     },
     "groupId": "grp1"
@@ -309,7 +316,7 @@
     ],
     "ui": {
      "x": 110,
-     "y": 778,
+     "y": 1008,
      "color": "#3b78b5"
     },
     "groupId": "grp1"
@@ -329,7 +336,7 @@
     ],
     "ui": {
      "x": 1150,
-     "y": 958,
+     "y": 1188,
      "color": "#3b78b5"
     },
     "groupId": "grp1"
@@ -353,7 +360,7 @@
     ],
     "ui": {
      "x": 1150,
-     "y": 586,
+     "y": 816,
      "color": "#3b78b5"
     },
     "groupId": "grp1"
@@ -372,7 +379,7 @@
     ],
     "ui": {
      "x": 110,
-     "y": 1078,
+     "y": 1308,
      "color": "#3b78b5"
     },
     "groupId": "grp1"
@@ -416,7 +423,7 @@
     ],
     "ui": {
      "x": 1760,
-     "y": 190,
+     "y": 420,
      "color": "#b58a00"
     },
     "groupId": "grp2"
@@ -457,7 +464,7 @@
     ],
     "ui": {
      "x": 2280,
-     "y": 190,
+     "y": 420,
      "color": "#b58a00"
     },
     "groupId": "grp2"
@@ -478,7 +485,7 @@
     ],
     "ui": {
      "x": 1760,
-     "y": 1438,
+     "y": 1668,
      "color": "#b58a00"
     },
     "groupId": "grp2"
@@ -506,7 +513,7 @@
     ],
     "ui": {
      "x": 2280,
-     "y": 970,
+     "y": 1200,
      "color": "#b58a00"
     },
     "groupId": "grp2"
@@ -531,7 +538,7 @@
     ],
     "ui": {
      "x": 1760,
-     "y": 1042,
+     "y": 1272,
      "color": "#b58a00"
     },
     "groupId": "grp2"
@@ -568,7 +575,7 @@
     ],
     "ui": {
      "x": 2890,
-     "y": 190,
+     "y": 420,
      "color": "#3f8f4f"
     },
     "groupId": "grp3"
@@ -587,7 +594,7 @@
     ],
     "ui": {
      "x": 2890,
-     "y": 1222,
+     "y": 1452,
      "color": "#3f8f4f"
     },
     "groupId": "grp3"
@@ -616,7 +623,7 @@
     ],
     "ui": {
      "x": 3930,
-     "y": 190,
+     "y": 420,
      "color": "#3f8f4f"
     },
     "groupId": "grp3"
@@ -642,7 +649,7 @@
     ],
     "ui": {
      "x": 3930,
-     "y": 682,
+     "y": 912,
      "color": "#3f8f4f"
     },
     "groupId": "grp3"
@@ -674,7 +681,7 @@
     ],
     "ui": {
      "x": 3410,
-     "y": 190,
+     "y": 420,
      "color": "#3f8f4f"
     },
     "groupId": "grp3"
@@ -693,7 +700,7 @@
     ],
     "ui": {
      "x": 3410,
-     "y": 1450,
+     "y": 1680,
      "color": "#3f8f4f"
     },
     "groupId": "grp3"
@@ -716,7 +723,7 @@
     ],
     "ui": {
      "x": 2890,
-     "y": 874,
+     "y": 1104,
      "color": "#3f8f4f"
     },
     "groupId": "grp3"
@@ -738,7 +745,7 @@
     ],
     "ui": {
      "x": 3410,
-     "y": 1126,
+     "y": 1356,
      "color": "#3f8f4f"
     },
     "groupId": "grp3"
@@ -762,7 +769,7 @@
     ],
     "ui": {
      "x": 3410,
-     "y": 754,
+     "y": 984,
      "color": "#3f8f4f"
     },
     "groupId": "grp3"
@@ -785,7 +792,7 @@
     ],
     "ui": {
      "x": 3930,
-     "y": 1102,
+     "y": 1332,
      "color": "#3f8f4f"
     },
     "groupId": "grp3"
@@ -866,7 +873,7 @@
     ],
     "ui": {
      "x": 4540,
-     "y": 190,
+     "y": 420,
      "color": "#c0683c"
     },
     "groupId": "grp4"
@@ -891,7 +898,7 @@
     ],
     "ui": {
      "x": 5580,
-     "y": 658,
+     "y": 888,
      "color": "#c0683c"
     },
     "groupId": "grp4"
@@ -917,7 +924,7 @@
     ],
     "ui": {
      "x": 6100,
-     "y": 190,
+     "y": 420,
      "color": "#c0683c"
     },
     "groupId": "grp4"
@@ -943,7 +950,7 @@
     ],
     "ui": {
      "x": 6100,
-     "y": 610,
+     "y": 840,
      "color": "#c0683c"
     },
     "groupId": "grp4"
@@ -969,7 +976,7 @@
     ],
     "ui": {
      "x": 5060,
-     "y": 658,
+     "y": 888,
      "color": "#c0683c"
     },
     "groupId": "grp4"
@@ -997,7 +1004,7 @@
     ],
     "ui": {
      "x": 5060,
-     "y": 190,
+     "y": 420,
      "color": "#c0683c"
     },
     "groupId": "grp4"
@@ -1015,7 +1022,7 @@
     ],
     "ui": {
      "x": 6100,
-     "y": 1030,
+     "y": 1260,
      "color": "#c0683c"
     },
     "groupId": "grp4"
@@ -1031,7 +1038,7 @@
     ],
     "ui": {
      "x": 5060,
-     "y": 1078,
+     "y": 1308,
      "color": "#c0683c"
     },
     "groupId": "grp4"
@@ -1048,7 +1055,7 @@
     ],
     "ui": {
      "x": 5580,
-     "y": 1054,
+     "y": 1284,
      "color": "#c0683c"
     },
     "groupId": "grp4"
@@ -1076,7 +1083,7 @@
     ],
     "ui": {
      "x": 5580,
-     "y": 190,
+     "y": 420,
      "color": "#c0683c"
     },
     "groupId": "grp4"
@@ -1105,7 +1112,7 @@
     ],
     "ui": {
      "x": 7230,
-     "y": 190,
+     "y": 420,
      "color": "#7a55a8"
     },
     "groupId": "grp5"
@@ -1122,7 +1129,7 @@
     ],
     "ui": {
      "x": 7230,
-     "y": 1354,
+     "y": 1584,
      "color": "#7a55a8"
     },
     "groupId": "grp5"
@@ -1153,7 +1160,7 @@
     ],
     "ui": {
      "x": 6710,
-     "y": 190,
+     "y": 420,
      "color": "#7a55a8"
     },
     "groupId": "grp5"
@@ -1181,7 +1188,7 @@
     ],
     "ui": {
      "x": 7750,
-     "y": 190,
+     "y": 420,
      "color": "#7a55a8"
     },
     "groupId": "grp5"
@@ -1200,7 +1207,7 @@
     ],
     "ui": {
      "x": 7750,
-     "y": 1102,
+     "y": 1332,
      "color": "#7a55a8"
     },
     "groupId": "grp5"
@@ -1221,7 +1228,7 @@
     ],
     "ui": {
      "x": 6710,
-     "y": 1078,
+     "y": 1308,
      "color": "#7a55a8"
     },
     "groupId": "grp5"
@@ -1241,7 +1248,7 @@
     ],
     "ui": {
      "x": 7230,
-     "y": 1078,
+     "y": 1308,
      "color": "#7a55a8"
     },
     "groupId": "grp5"
@@ -1264,7 +1271,7 @@
     ],
     "ui": {
      "x": 6710,
-     "y": 730,
+     "y": 960,
      "color": "#7a55a8"
     },
     "groupId": "grp5"
@@ -1291,7 +1298,7 @@
     ],
     "ui": {
      "x": 7750,
-     "y": 658,
+     "y": 888,
      "color": "#7a55a8"
     },
     "groupId": "grp5"
@@ -1316,7 +1323,7 @@
     ],
     "ui": {
      "x": 7230,
-     "y": 682,
+     "y": 912,
      "color": "#7a55a8"
     },
     "groupId": "grp5"
@@ -6576,7 +6583,7 @@
     "color": "#3b78b5",
     "ui": {
      "x": 80,
-     "y": 110,
+     "y": 340,
      "width": 1580,
      "height": 1338,
      "zIndex": 1
@@ -6588,7 +6595,7 @@
     "color": "#b58a00",
     "ui": {
      "x": 1730,
-     "y": 110,
+     "y": 340,
      "width": 1060,
      "height": 1638,
      "zIndex": 1
@@ -6600,7 +6607,7 @@
     "color": "#3f8f4f",
     "ui": {
      "x": 2860,
-     "y": 110,
+     "y": 340,
      "width": 1580,
      "height": 1602,
      "zIndex": 1
@@ -6612,7 +6619,7 @@
     "color": "#c0683c",
     "ui": {
      "x": 4510,
-     "y": 110,
+     "y": 340,
      "width": 2100,
      "height": 1830,
      "zIndex": 1
@@ -6624,10 +6631,72 @@
     "color": "#7a55a8",
     "ui": {
      "x": 6680,
-     "y": 110,
+     "y": 340,
      "width": 1580,
      "height": 1458,
      "zIndex": 1
+    }
+   }
+  },
+  "memoEntities": {
+   "memogrp1": {
+    "id": "memogrp1",
+    "value": "1. 회원·동의·가족 돌봄\n\nusers → consent_logs: 회원(안심이님) 한 명이 동의 기록을 여러 개 가진다\nusers → care_links: 돌보는 회원과 돌봄 대상 회원을 연결한다\nusers → care_share_codes: 돌봄 대상 회원이 공유 번호를 만든다\ncare_links → care_access_logs: 대신 이용한 기록을 남긴다\nusers → user_reports: 회원이 불편·오류를 신고한다\n\n회원은 안심이님, 안내하는 서비스는 복약이\n표 이름 옆 한글은 표의 뜻, (설계만)은 서비스가 아직 쓰지 않는 표",
+    "ui": {
+     "x": 80,
+     "y": 90,
+     "zIndex": 2,
+     "width": 620,
+     "height": 205,
+     "color": "#3b78b5"
+    }
+   },
+   "memogrp2": {
+    "id": "memogrp2",
+    "value": "2. 서류·복약 시간표\n\nusers → documents: 회원 한 명이 서류를 여러 장 올린다\nconsent_logs → documents: 서류마다 동의 기록이 있다\ndocuments → document_items: 서류 한 장에 약이 여러 개 있다\nmedicines → document_items: 서류의 약을 의약품과 연결한다",
+    "ui": {
+     "x": 1730,
+     "y": 90,
+     "zIndex": 2,
+     "width": 620,
+     "height": 205,
+     "color": "#b58a00"
+    }
+   },
+   "memogrp3": {
+    "id": "memogrp3",
+    "value": "3. 안내서·상담\n\ndocuments → guides: 서류로 안내서를 만든다\nusers → chat_sessions: 회원 한 명이 상담방을 여러 개 연다\nchat_sessions → chat_messages: 상담방 하나에 메시지가 여러 개 있다\nchat_messages → evidence_citations: 답변마다 근거 자료를 남긴다",
+    "ui": {
+     "x": 2860,
+     "y": 90,
+     "zIndex": 2,
+     "width": 620,
+     "height": 205,
+     "color": "#3f8f4f"
+    }
+   },
+   "memogrp4": {
+    "id": "memogrp4",
+    "value": "4. 의약품 자료\n\nmedicines → medicine_edi_codes: 약 하나에 보험코드가 여러 개 있다\nmedicines → drug_warnings: 약마다 허가 주의사항이 있다\nmedicines → medicine_easy_texts: 약마다 쉬운 설명이 있다\ndata_versions → drug_warnings: 자료마다 기준일을 남긴다",
+    "ui": {
+     "x": 4510,
+     "y": 90,
+     "zIndex": 2,
+     "width": 620,
+     "height": 205,
+     "color": "#c0683c"
+    }
+   },
+   "memogrp5": {
+    "id": "memogrp5",
+    "value": "5. DUR·심평원 자료\n\ndur_api_loads → dur_api_items: 받은 회차마다 금기·주의 품목이 있다\ndur_api_loads → dur_api_pairs: 받은 회차마다 병용 금기 쌍이 있다\nbenefit_list_versions → benefit_list_entries: 급여목록 판마다 항목이 있다",
+    "ui": {
+     "x": 6680,
+     "y": 90,
+     "zIndex": 2,
+     "width": 620,
+     "height": 205,
+     "color": "#7a55a8"
     }
    }
   }
