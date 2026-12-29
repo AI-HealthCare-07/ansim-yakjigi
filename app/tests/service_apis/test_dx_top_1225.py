@@ -1,4 +1,4 @@
-"""병 때문에 먹으면 안 된다고 허가 문서에 적힌 약(12/25, 확인용 시험 V080)."""
+"""병 때문에 드시면 안 된다고 허가 문서에 적힌 약(12/25, 확인용 시험 V080)."""
 from app.services.dx_notes import keywords_for, top_ban
 
 STROKE = {"kcd_code": "I63.5", "name": "대뇌동맥의 상세불명 폐쇄 또는 협착에 의한 뇌경색증"}

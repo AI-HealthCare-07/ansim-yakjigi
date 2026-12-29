@@ -79,7 +79,7 @@ EXAMPLE_TIMES = {"MORNING": "08:00", "LUNCH": "12:00", "DINNER": "18:00", "BEDTI
 MEAL_RE = re.compile(r"식후|식전|식사|공복|식간")
 DOSE_RE = re.compile(r"\d\s*(?:mg|g|mL|ml|μg|㎎|밀리그램|정|캡슐|포|회)")
 NO_MEAL_NOTE = "식사와의 관계는 처방에 적혀 있지 않아요. 약사에게 확인해 주세요."
-NO_PAIR_NOTE = "같은 시간에 먹는 약 중에는 함께 먹으면 안 된다고 식약처에 등록된 조합이 없어요. 다만 안전하다는 뜻은 아니에요."
+NO_PAIR_NOTE = "같은 시간에 먹는 약 중에는 함께 드시면 안 된다고 식약처에 등록된 조합이 없어요. 다만 안전하다는 뜻은 아니에요."
 NO_DAYS_NOTE = "처방 일수가 보이지 않아 모든 날에 표시했어요."
 TABLE_KEYS = ["MORNING", "LUNCH", "DINNER", "BEDTIME", "DAILY_UNSPECIFIED", "AS_NEEDED"]
 MAX_DAYS = 120
@@ -155,7 +155,7 @@ def build_table(items: list[dict], start_date=None, pair_rows: list[dict] | None
         if a in placed and b in placed and set(placed[a]) & set(placed[b]):
             na = by_id[a].get("item_name") or by_id[a]["drug_name"]
             nb = by_id[b].get("item_name") or by_id[b]["drug_name"]
-            n = add("PAIR", f"{na} + {nb}", (pr.get("prohbt_content") or "").strip() or "식약처 금기·주의 정보에 함께 먹으면 안 되는 약으로 등록되어 있어요.",
+            n = add("PAIR", f"{na} + {nb}", (pr.get("prohbt_content") or "").strip() or "식약처 금기·주의 정보에 함께 드시면 안 되는 약으로 등록되어 있어요.",
                     "식약처 고시 의약품 적정사용(DUR) 정보")
             pair_ids |= {a, b}
             pair_note_n[a] = pair_note_n.get(a, []) + [n]

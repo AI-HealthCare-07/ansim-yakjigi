@@ -649,7 +649,7 @@ function pickHist(st,id,anchor,again,ref){  // ref: 앞서 올린 서류의 약(
     const drawDxs=()=>{const w=b.querySelector(".hpdxs");if(!w)return;P.dx.forEach(x=>{if(!touched.has(x.id))hitOf(x)?dxPick.add(x.id):dxPick.delete(x.id)});
       const open=!!w.querySelector("details[open]"),hit=P.dx.filter(hitOf),sr=P.dx.filter(x=>x.serious&&!hitOf(x)),etc=P.dx.filter(x=>!hitOf(x)&&!x.serious);
       w.innerHTML=(!chosen().length?`<h2>병명</h2><p>약을 고르면 같은 날 같은 병원의 병명을 맞춰 드려요.</p>`:hit.length?`<h2>이 약을 처방받은 진료의 병명</h2><p>약과 진료일, 병원이 같은 병명이에요.</p>${hit.map(dxr).join("")}`:`<h2>병명</h2><p>고른 약과 진료일, 병원이 같은 병명을 찾지 못했어요. 아래에서 직접 골라 주세요.</p>`)
-        +(sr.length&&chosen().length?`<h3>이 병을 앓으셨나요?</h3><p>예전에 앓았어도 먹으면 안 되는 약이 있을 수 있어요. 해당하면 골라 주세요.</p>${sr.map(dxr).join("")}`:"")
+        +(sr.length&&chosen().length?`<h3>이 병을 앓으셨나요?</h3><p>예전에 앓았어도 드시면 안 되는 약이 있을 수 있어요. 해당하면 골라 주세요.</p>${sr.map(dxr).join("")}`:"")
         +(etc.length?`<details class="acc"${open||(chosen().length&&!hit.length)?" open":""}><summary>다른 날의 병명 보기 (${etc.length}개)</summary><div class="in">${etc.map(dxr).join("")}</div></details>`:"")};
     const y=b.querySelector(".y"),body=b.querySelector(".hpbody"),sel=b.querySelector(".hpsel");
     const draw=()=>{drawDxs();const n=pick.size,c=dxs().length;y.disabled=!(n||c);y.textContent=P.rx.length&&(n||!c)?"고른 약으로 안내 받기":"병명만 사용하기";
@@ -924,7 +924,7 @@ function speakText(g){
   else if(pl.length)T.push(`함께 드시면 안 되는 약이 ${pl.length}쌍 있습니다. ${pl.map(x=>`${jo(x[0],"과","와")} ${x[1]}`).join(". ")}.`);
   sexA.forEach(a=>T.push(`${jo(nm(a.item_name),"은","는")} 여성에게 사용하지 않는 약입니다.`));
   dxt.forEach(x=>T.push(`${jo(join(uniq(x.rows.map(n=>nm(n.drug)))),"은","는")} ${x.dx} 때문에 확인이 필요한 약입니다.`));
-  if(stop.length)T.push("드시기 전에 반드시 약사나 병원에 먼저 확인하시기 바랍니다. 이미 드셨다면, 다음 약을 드시기 전에 바로 알리시기 바랍니다.");
+  if(stop.length)T.push("드시기 전에 반드시 약사나 병원에 먼저 확인하시기 바랍니다. 이미 드셨다면, 다음 약을 드시기 전에 꼭 조제한 약국이나 처방받은 병원에 문의를 하고 드시기 바랍니다.");
   else if((g.pair_checks||[]).length)T.push("함께 드셔도 되는지 확인이 필요한 약이 있습니다. 약사에게 먼저 물어보시기 바랍니다.");
   else T.push("올려 주신 처방의 약끼리는, 함께 드시면 안 되는 약으로 등록된 조합이 없습니다.");
   const miss=missed(g);if(miss.length)T.push(`확인하지 못한 약이 ${miss.length}개 있습니다. 화면에서 이름을 보시고 약사에게 물어보시기 바랍니다.`);
@@ -955,36 +955,41 @@ function voiceSlow(){try{const v=localStorage.getItem("ansim_voice");if(v)return
 // 12/25: 여성·남성 두 가지만 둔다. 기기에서 가장 자연스러운(고음질) 목소리를 고르고, 조금 낮고 차분하게 읽는다.
 // 여성 목소리는 음높이만 낮춰도 여성으로 들린다. 그래서 남성 단추는 기기에 실제 남성 목소리가 있을 때만 보이고, 없으면 받는 방법을 안내한다.
 // 12/28: 음높이를 바꾸면(여성 .88, 남성 1.12) 소리가 울리고 떨려서 원래 음높이로만 읽는다. 빠르기도 목소리가 만들어진 그대로(1)를 기본으로 한다. 기본 목소리는 빠르기만 바꿔도 소리가 뭉개질 수 있다.
-const VO_BEST=/premium|enhanced|natural|neural|프리미엄|향상|고품질|고음질/i,VO_ROBOT=/eddy|flo\b|grandma|grandpa|reed|rocko|sandy|shelley|에디|플로|리드|로코|샌디|셸리|할머니|할아버지/i,vRate=()=>voiceSlow()?.9:1;
+const VO_BEST=/premium|enhanced|natural|neural|프리미엄|향상|고품질|고음질/i,VO_ROBOT=/eddy|flo\b|grandma|grandpa|reed|rocko|sandy|shelley|에디|플로|리드|로코|샌디|셸리|할머니|할아버지/i,vBest=v=>!!v&&VO_BEST.test(v.name),vRate=()=>voiceSlow()&&vBest(voicePick().v)?.9:1;
 const VO_M=/injoon|인준|hyunsu|현수|x-ko[cd]|bongjin|봉진|gookmin|국민|minsu|민수|(^|[^a-z])male|남성/i,VO_F=/yuna|유나|x-ism|x-kob|sora|소라|suhyun|수현|sunhi|선히|jimin|지민|jian|지안|heami|혜미|seohyeon|서현|soonbok|순복|yujin|유진|google|female|여성/i;
+// 12/29: 기본 음질 목소리는 빠르기를 조금만 바꿔도 울린다. 그래서 고음질 목소리일 때만 느리게(.9) 읽고, 기본 음질이면 원래 빠르기로 두고 문장마다 나누어 쉬어 읽는다.
+const vSplit=L=>voiceSlow()&&vRate()===1?L.flatMap(c=>c.match(/[^.?!]+[.?!]*(?:\d[^.?!]*[.?!]*)*/g)||[c]).map(x=>x.trim()).filter(Boolean):L;
 // 외부 서버로 글을 보내 읽는 목소리(localService=false)는 약 정보가 밖으로 나가므로 쓰지 않는다.
 const koAll=()=>((window.speechSynthesis&&speechSynthesis.getVoices())||[]).filter(v=>/^ko/i.test(v.lang)),koVoices=()=>{const L=koAll().filter(v=>v.localService!==false),N=L.filter(v=>!VO_ROBOT.test(v.name));return (N.length?N:L).map((v,i)=>[VO_BEST.test(v.name)?0:1,i,v]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]).map(x=>x[2])};
 const voF=v=>VO_F.test(v.name),voM=v=>!voF(v)&&VO_M.test(v.name);
 const VO_KIND=[["female","여성"],["male","남성"]];
 const voiceMan=()=>koVoices().find(voM)||null;
 function voiceKind(){let k="";try{k=localStorage.getItem("ansim_voice_kind")||""}catch(e){}
-  if(!voiceMan())return "female";if(k==="female"||k==="male")return k;return (window.__who||{}).sex==="남성"?"male":"female"}
+  if(!voiceMan())return "female";if(k==="female"||k==="male")return k;
+  const w=(window.__who||{}).sex==="남성"?"male":"female",f=vBest(koVoices().find(voF)),m=vBest(voiceMan());return f===m?w:f?"female":"male"}  // 고르기 전에는 고음질인 쪽을 먼저 쓴다
 function voicePick(){const ko=koVoices(),f=ko.find(voF)||ko.find(v=>!voM(v))||ko[0]||null;const m=voiceMan();return {v:voiceKind()==="male"?m:f}}
 function voiceOpts(){const k=voiceKind();
-  return VO_KIND.filter(([v])=>v==="female"||voiceMan()).map(([v,t])=>`<button type="button" data-vk="${v}" aria-pressed="${v===k}">${t}</button>`).join("")}
+  return VO_KIND.map(([v,t])=>`<button type="button" data-vk="${v}" aria-pressed="${v===k}">${t}${v==="male"&&!voiceMan()?`<small>(받아야 해요)</small>`:""}</button>`).join("")}
 function voiceDraw(){const b=$("#voKind");if(!b)return;b.innerHTML=voiceOpts();const n=$("#voNote");if(!n)return;const {v}=voicePick(),man=!!voiceMan();
-  n.classList.toggle("hide",!!(v&&VO_BEST.test(v.name)&&man));const t=n.querySelector("summary");if(t)t.textContent=v&&!VO_BEST.test(v.name)?"소리가 울리면: 고음질 목소리 받는 방법":"남성 목소리로 듣는 방법"}
-function voiceSet(k){
-  try{localStorage.setItem("ansim_voice_kind",k)}catch(e){}voiceDraw();if(!("speechSynthesis" in window))return;hintStop();const y=window.speechSynthesis,on=y.speaking||y.pending;y.cancel();
-  setTimeout(()=>{if(on)return speak(window.__g);const u=new SpeechSynthesisUtterance("안녕하십니까. 안심 약지기입니다. 이 목소리로 안내해 드리겠습니다."),{v}=voicePick();u.lang="ko-KR";if(v)u.voice=v;u.rate=vRate();if(!voiceNone())y.speak(u)},150)}
+  n.classList.toggle("hide",!!(v&&VO_BEST.test(v.name)&&man));const t=n.querySelector("summary");if(t)t.textContent=v&&!VO_BEST.test(v.name)?"기본 음질이에요. 소리가 울리면 고음질 목소리 받기":"남성 목소리로 듣는 방법"}
+let VT=0,VON=false;  // 단추를 잇달아 눌러도 마지막에 고른 목소리 하나만 말한다
+function voiceSet(k){if(k==="male"&&!voiceMan()){const n=$("#voNote");if(n){n.classList.remove("hide");n.open=true;n.scrollIntoView({block:"nearest"})}return}
+  try{localStorage.setItem("ansim_voice_kind",k)}catch(e){}voiceDraw();if(!("speechSynthesis" in window))return;hintStop();const y=window.speechSynthesis,on=reading();y.cancel();voiceBtn(false);
+  clearTimeout(VT);VON=on||VON;VT=setTimeout(()=>{const again=VON;VON=false;if(again)return speak(window.__g);const u=new SpeechSynthesisUtterance("안녕하십니까. 안심 약지기입니다. 이 목소리로 안내해 드리겠습니다."),{v}=voicePick();u.lang="ko-KR";if(v)u.voice=v;u.rate=vRate();if(voiceNone())return;u.onend=u.onerror=()=>{if(HINT===u)HINT=null};HINT=u;y.speak(u)},150)}
 // 화면 글을 사람이 말하듯 읽게 바꾼다(읽는 소리에만 쓰고 화면 글은 그대로)
 const SAY_N=["","한","두","세","네","다섯","여섯","일곱","여덟","아홉","열"];
 const sayable=t=>String(t).replace(/(?<!\d)119(?!\d)/g,"일일구").replace(/[「」『』◆※⚠✓]/g," ").replace(/\s*[·ㆍ]\s*/g,", ").replace(/(\d+(?:\.\d+)?)\s*(?:mg|㎎)/gi,"$1밀리그램").replace(/(\d+(?:\.\d+)?)\s*(?:ml|㎖)/gi,"$1밀리리터")
   .replace(/(?<![\d.])0\.5\s*(정|알)/g,"반 알").replace(/(?<![\d.])(\d{1,2})\s*(정|알|캡슐|포|번)(?![가-힣]*\d)/g,(m,n,u)=>+n>=1&&+n<=10?`${SAY_N[+n]} ${u==="정"?"알":u}`:m).replace(/\s+/g," ").trim();
 const voiceNone=()=>koAll().length>0&&!koVoices().length;
-if("speechSynthesis" in window)try{speechSynthesis.getVoices()}catch(e){}  // 목소리 목록을 미리 불러 둔다
+if("speechSynthesis" in window){try{speechSynthesis.cancel();speechSynthesis.getVoices()}catch(e){}addEventListener("pagehide",()=>{try{speechSynthesis.cancel()}catch(e){}})}  // 다른 화면으로 가거나 새로 열 때 앞 소리가 남아 겹치지 않게 한다. 목소리 목록도 미리 불러 둔다
 if("speechSynthesis" in window&&speechSynthesis.addEventListener)speechSynthesis.addEventListener("voiceschanged",()=>voiceDraw());
+const reading=()=>{const b=$("#readIt");return !!b&&b.getAttribute("aria-pressed")==="true"};  // 안내서를 읽는 중인지(목소리 들어 보기는 빼고)
 function voiceBtn(on){const b=$("#readIt");if(b){b.textContent=on?"멈추기":"안내 듣기";b.setAttribute("aria-pressed",String(on))}}
 // 12/29: 글을 읽기 어려운 분을 위해 [안내서 보기]를 누르면 소리로 들을 수 있다고 한 번 말한다. 서류마다 한 번이고, 약이나 병 이름은 말하지 않는다.
 // 아이폰은 누른 바로 그때에만 소리를 낼 수 있어 안내서를 불러오기 전에 말한다.
 let HINT=null,HINTDOC=null;
 function voiceHint(){try{if(!("speechSynthesis" in window)||HINTDOC===DOC||voiceNone())return;HINTDOC=DOC;const y=window.speechSynthesis;if(y.speaking||y.pending)y.cancel();
-  const u=new SpeechSynthesisUtterance("음성으로 듣기를 원하시면, 화면 위쪽의 안내 듣기를 눌러 주세요. 가장 중요한 내용부터 소리로 읽어 드립니다."),{v}=voicePick();u.lang="ko-KR";if(v)u.voice=v;u.rate=vRate();
+  const u=new SpeechSynthesisUtterance("음성으로 듣기를 원하시면, 화면 위쪽에서 목소리를 고르고, 안내 듣기를 눌러 주세요. 가장 중요한 내용부터 소리로 읽어 드립니다."),{v}=voicePick();u.lang="ko-KR";if(v)u.voice=v;u.rate=vRate();
   u.onend=u.onerror=()=>{if(HINT===u)HINT=null};HINT=u;y.speak(u)}catch(e){HINT=null}}
 function hintStop(){if(!HINT)return false;HINT=null;window.speechSynthesis.cancel();return true}
 function speak(g){
@@ -992,11 +997,11 @@ function speak(g){
   if(hintStop()){setTimeout(()=>speak(g),150);return}  // 알림을 말하는 중이면 멈추고 안내서를 읽는다
   const y=window.speechSynthesis;if(y.speaking||y.pending){y.cancel();voiceBtn(false);return}
   if(voiceNone()){alert("이 기기에 한국어 목소리가 없어요. 기기 설정에서 한국어 음성을 내려받으면 들으실 수 있어요.");return}
-  const L=speakText(g),{v:kv}=voicePick();voiceBtn(true);
+  clearTimeout(VT);VON=false;const L=vSplit(speakText(g)),{v:kv}=voicePick();voiceBtn(true);
   L.forEach((c,i)=>{const u=new SpeechSynthesisUtterance(c);u.lang="ko-KR";if(kv)u.voice=kv;u.rate=vRate();if(i===L.length-1)u.onend=()=>voiceBtn(false);y.speak(u)})}
 function voiceSpeed(slow){try{localStorage.setItem("ansim_voice",slow?"slow":"normal")}catch(e){}
   document.querySelectorAll("[data-vs]").forEach(b=>b.setAttribute("aria-pressed",String((b.dataset.vs==="slow")===slow)));
-  if(!hintStop()&&"speechSynthesis" in window&&window.speechSynthesis.speaking){window.speechSynthesis.cancel();setTimeout(()=>speak(window.__g),150)}}
+  if(!hintStop()&&"speechSynthesis" in window&&reading()){window.speechSynthesis.cancel();voiceBtn(false);setTimeout(()=>speak(window.__g),150)}}
 async function fillEasy(){
   const box=$("#easyBox");if(!box)return;
   const head0=box.querySelector("h2").outerHTML;
@@ -1008,7 +1013,7 @@ async function fillEasy(){
     const opt=r.ai_option&&document.querySelector("#gd .aion")?`<div>${esc(r.ai_option)}</div>`:"";  // 동의 안내는 작은 글씨(DESIGN)
     // 12/21: 병용 금기 조합은 ① 나에게 맞춘 정보와 같은 빨간 표시로 쉬운 약 설명에도 보여 준다(쉬운 설명이 없는 약이어도)
     const P=window.__pairs||[],bn=n=>String(n||"").replace(/\(.*$/,"").replace(/\s+/g,"");
-    const ban=P.map(p=>`<div class="sent lvban"><span class="tag red">함께 먹으면 안 됨(병용 금기)</span> <b>${esc(p.drug_a)} + ${esc(p.drug_b)}</b></div>`).join("");
+    const ban=P.map(p=>`<div class="sent lvban"><span class="tag red">함께 드시면 안 됨(병용 금기)</span> <b>${esc(p.drug_a)} + ${esc(p.drug_b)}</b></div>`).join("");
     const banOf=nm=>P.filter(p=>bn(p.drug_a)===bn(nm)||bn(p.drug_b)===bn(nm)).map(p=>bn(p.drug_a)===bn(nm)?p.drug_b:p.drug_a);
     if(!has){box.innerHTML=head+ban+(r.lead?`<div class="sent">${esc(r.lead)}</div>`:"")+opt+`<div class="note">${esc((r.note||"쉬운 설명을 만들지 못했어요. 약마다 있는 허가 정보 원문을 확인해 주세요.").replace("아래 ② 의약품 허가 정보 원문","약마다 있는 허가 정보 원문"))}</div>`;return}
     const lead=r.lead?`<div class="fine">${esc(r.lead)}</div>`:"";
@@ -1021,7 +1026,7 @@ async function fillEasy(){
       if((d.cautions||[]).length)b.push(`<div><b>주의(식약처 원문)</b>${lines(d.cautions.join("\n"))}</div>`);
       return b.length?`<details class="acc"><summary>자세히 보기</summary><div class="in">${b.join("")}</div></details>`:""};
     box.innerHTML=head+lead+r.items.map(x=>`<div class="sent ezc${banOf(x.item_name).length?" lvban":""}"><b>${esc(shortNm(x.item_name))}</b>${srcTag(x)}
-      ${banOf(x.item_name).length?`<div><span class="tag red">함께 먹으면 안 됨(병용 금기)</span> ${esc(banOf(x.item_name).map(shortNm).join(", "))}</div>`:""}
+      ${banOf(x.item_name).length?`<div><span class="tag red">함께 드시면 안 됨(병용 금기)</span> ${esc(banOf(x.item_name).map(shortNm).join(", "))}</div>`:""}
       <div><span class="tag">쓰임</span> ${esc(x.use||"")}</div>
       <div><span class="tag">${x.rx?"처방대로":"먹는 법"}</span> ${x.rx?`<b>${esc(x.rx)}</b>`:esc(x.how||"")}</div>
       <div><span class="tag orange">주의</span>${lines(x.caution)}</div>${more(x)}</div>`).join("")+`<div class="meta">${esc(r.note)}</div>`+opt;
@@ -1185,10 +1190,10 @@ function fillDxItems(){restoreDxf();document.querySelectorAll(".dxItem").forEach
   const rows=DXF.flatMap(x=>(x.notes||[]).filter(t=>n.includes(t.drug)||t.drug.includes(n)).map(t=>({dx:x.diagnosis,...t})));
   el.innerHTML=rows.map(t=>`<div class="sent lvdx"><span class="tag dx">◈ 병명 확인</span> <b>${esc(t.dx)}</b> <span class="note">${esc(DX_TYPE[t.type]||"주의")}</span><div>"${esc(t.text)}"</div>${t.direct===false?'<div class="note">병명과 같은 말은 아니고 관련 위장관·질환 문구예요.</div>':""}</div>`).join("")+(rows.length?`<div class="note">◈ 이 병명이 있으니 복약지도를 받고 복용하세요.</div>`:"")})}
 function dxBanner(){restoreDxf();return DXF.map(x=>`<div class="sent lvdx prio">◈ 「${esc(x.diagnosis)}」 관련 주의 문구가 있는 약: ${x.drugs.map(esc).join(", ")}. 드시기 전에 약사에게 확인하세요.</div>`).join("")}
-// 병 때문에 먹으면 안 된다고 허가 문서에 적힌 약(12/25): 접힌 칸이 아니라 안내서 맨 위에서 알린다
+// 병 때문에 드시면 안 된다고 허가 문서에 적힌 약(12/25): 접힌 칸이 아니라 안내서 맨 위에서 알린다
 const dxTopList=()=>{restoreDxf();return DXF.map(x=>({dx:x.diagnosis,rows:(x.notes||[]).filter(n=>n.top)})).filter(x=>x.rows.length)};
-function dxTop(){document.querySelectorAll(".dxtop").forEach(x=>x.remove());const t=$("#gdTop");if(!t)return;const h=dxTopList().map(x=>`<div class="sent lvban prio dxtop" role="alert"><b>「${esc(x.dx)}」 때문에 확인이 필요한 약이 있어요.</b>${[...new Set(x.rows.map(n=>n.drug))].map(d=>`<div><b>${esc(d)}</b></div>`).join("")}<div>허가 문서의 '먹으면 안 되는 경우'에 이 병명이 적혀 있어요. 드시기 전에 꼭 약사나 병원에 먼저 확인하세요.</div><details class="acc"><summary>허가 문서 원문 보기</summary><div class="in">${x.rows.map(n=>`<p>${esc(n.drug)}: "${esc(n.text)}"</p>`).join("")}</div></details></div>`).join("");if(h)t.insertAdjacentHTML("afterend",h)}
-const DX_TYPE={CAUTION:"신중히 먹어야 하는 경우",CONTRAINDICATION:"먹으면 안 되는 경우"};
+function dxTop(){document.querySelectorAll(".dxtop").forEach(x=>x.remove());const t=$("#gdTop");if(!t)return;const h=dxTopList().map(x=>`<div class="sent lvban prio dxtop" role="alert"><b>「${esc(x.dx)}」 때문에 확인이 필요한 약이 있어요.</b>${[...new Set(x.rows.map(n=>n.drug))].map(d=>`<div><b>${esc(d)}</b></div>`).join("")}<div>허가 문서의 '드시면 안 되는 경우'에 이 병명이 적혀 있어요. 드시기 전에 꼭 약사나 병원에 먼저 확인하세요.</div><details class="acc"><summary>허가 문서 원문 보기</summary><div class="in">${x.rows.map(n=>`<p>${esc(n.drug)}: "${esc(n.text)}"</p>`).join("")}</div></details></div>`).join("");if(h)t.insertAdjacentHTML("afterend",h)}
+const DX_TYPE={CAUTION:"신중히 드셔야 하는 경우",CONTRAINDICATION:"드시면 안 되는 경우"};
 async function fillDxNotes(dx){
   const box=$("#dxNotes");if(!box)return;
   const seqs=window.__gseqs||[];if(!seqs.length||!dx.length){box.innerHTML="";return}
@@ -1384,9 +1389,9 @@ async function openGuide(){try{docSync();
     :OTHER==="no"?`<div class="card"><b>복용 중인 다른 약</b><div class="note">새로 드시는 약이 생기면 추가해 주세요.</div><button class="btn sub oth" data-v="yes">다른 약 추가하기</button></div>`
     :`<div class="card"><b>${esc(q.text)}</b><div class="fine">${esc(q.note)}</div>${q.choices.map(c=>`<button class="btn sub oth" data-v="${c.value}">${esc(c.label)}</button>`).join("")}</div>`;
   const dupg=(g.dup_groups||[]).map(d=>`<div class="sent lvdup"><span class="tag plain">같은 성분·같은 효과(효능군)</span> <b>${esc(d.drugs.join(" + "))}</b><div>${esc(d.text)}</div><div class="fine">출처: ${esc(d.source)}. 중복해서 드시는 것은 아닌지 약사에게 확인하세요.</div></div>`).join("");
-  const pairs=g.pairs.length?g.pairs.map(p=>`<div class="sent lvban"><span class="tag red">함께 먹으면 안 됨(병용 금기)</span> <b>${esc(p.drug_a)} + ${esc(p.drug_b)}</b><div>드시기 전에 약사나 병원에 먼저 확인하세요.</div><details class="acc"><summary>이유와 원문 보기</summary><div class="in">${p.text?'<div>'+esc(p.text)+"</div>":""}${p.remark?'<div class="note">'+esc(p.remark)+"</div>":""}<div class="fine">${p.source==="PERMIT"?"식약처 금기 조합 자료(DUR)에는 없고, 약의 허가 문서에 적힌 내용이에요.":"식약처 금기 조합 자료(DUR)에 등록된 내용이에요."}</div>${refs(p.ref)}</div></details></div>`).join("")
+  const pairs=g.pairs.length?g.pairs.map(p=>`<div class="sent lvban"><span class="tag red">함께 드시면 안 됨(병용 금기)</span> <b>${esc(p.drug_a)} + ${esc(p.drug_b)}</b><div>드시기 전에 약사나 병원에 먼저 확인하세요.</div><details class="acc"><summary>이유와 원문 보기</summary><div class="in">${p.text?'<div>'+esc(p.text)+"</div>":""}${p.remark?'<div class="note">'+esc(p.remark)+"</div>":""}<div class="fine">${p.source==="PERMIT"?"식약처 금기 조합 자료(DUR)에는 없고, 약의 허가 문서에 적힌 내용이에요.":"식약처 금기 조합 자료(DUR)에 등록된 내용이에요."}</div>${refs(p.ref)}</div></details></div>`).join("")
     :`<div class="note">${esc(g.pairs_note||"")}</div>`;
-  const pchk=(g.pair_checks||[]).map(p=>`<div class="sent lvdup"><span class="tag plain">함께 먹어도 되는지 확인할 약</span> <b>${esc(p.drug_a)} + ${esc(p.drug_b)}</b><div>용량이나 몸 상태에 따라 함께 쓰지 말라는 내용이 있어요. 의사나 약사에게 확인하세요.</div><details class="acc"><summary>원문 보기</summary><div class="in">${esc(p.text||"")}${refs(p.ref)}</div></details></div>`).join("");
+  const pchk=(g.pair_checks||[]).map(p=>`<div class="sent lvdup"><span class="tag plain">함께 드셔도 되는지 확인할 약</span> <b>${esc(p.drug_a)} + ${esc(p.drug_b)}</b><div>용량이나 몸 상태에 따라 함께 쓰지 말라는 내용이 있어요. 의사나 약사에게 확인하세요.</div><details class="acc"><summary>원문 보기</summary><div class="in">${esc(p.text||"")}${refs(p.ref)}</div></details></div>`).join("");
   const dxSlot=it=>`<div class="dxItem" data-n="${esc(it.item_name)}"></div>`;
   const durLine=d=>{const ag=d.applies&&!d.muted&&/연령|노인|소아|어린이/.test(d.label||"");return `<div${d.muted?' class="dmuted"':ag?' class="sent lvage"':""}><span class="tag ${ag?"age":d.plain?"plain":"orange"}">${ag?"나이 주의 · ":""}${esc(d.label)}</span>${d.text?" "+esc(d.text):(d.type_note?" "+esc(d.type_note):"")}${d.applies?'<div><b>'+esc(d.apply_note)+'</b></div>':""}${d.muted?' <span class="note">('+esc(d.mute_note||"참고용으로 회색 표시")+')</span>':""}${d.by_ingredient?' <span class="note">(이 약 자체의 주의 정보(DUR)는 없어 같은 성분 제품의 자료를 보여요)</span>':""}${d.remark?'<div class="note">'+esc(d.remark)+"</div>":""}${refs(d.ref)}</div>`};
   // 처방에 적힌 횟수·양·기간을 크게(확인 완료한 값 그대로. 없는 값은 만들지 않는다)
@@ -1434,13 +1439,13 @@ async function openGuide(){try{docSync();
   const cite=g.citations.map(c=>`<p class="fine">[${c.ref_no}] ${esc(c.source_title)}${c.base_date?" · 기준일 "+esc(c.base_date):""}</p>`).join("");
   $("#gd").innerHTML=`<button class="hide" id="backRv" type="button">뒤로</button>
     <div class="gh"><h1>내 약 안내</h1></div><p class="gwho">${esc([(window.__who||{}).sex,(window.__who||{}).by?(window.__who||{}).by+"년생":""].filter(Boolean).join(", "))}${(window.__who||{}).sex?" 기준으로 확인했어요":""}</p><p class="gsub" id="gdTop">${dxs.length?`${esc(dxs.slice(0,2).join(", "))}${dxs.length>2?` 외 ${dxs.length-2}개`:""}`:"서류에 병명이 없어요"}</p>
-    <section class="voice" aria-label="음성 안내"><button class="btn sub" id="readIt" type="button" aria-pressed="false">안내 듣기</button>
-      <span class="vs" role="group" aria-label="읽는 빠르기"><button type="button" data-vs="slow" aria-pressed="${voiceSlow()}">천천히</button><button type="button" data-vs="normal" aria-pressed="${!voiceSlow()}">보통</button></span><details class="acc vo2"><summary>목소리 바꾸기, 소리가 울릴 때</summary><div class="in"><div class="vk"><span>목소리</span><span class="vs" id="voKind" role="group" aria-label="목소리 고르기">${voiceOpts()}</span></div><details class="acc vn" id="voNote"><summary>목소리가 울리거나 떨리면: 고음질 목소리 받는 방법</summary><div class="in"><p>아이폰과 맥은 아래 메뉴에서 <b>민수</b>를 받으면 남성 목소리로 들을 수 있어요. 받으면 이 화면에 남성 단추가 생겨요.</p><p>목소리는 휴대전화나 컴퓨터에 있는 것을 써요. 약 정보를 밖으로 보내지 않기 위해서예요. 고음질 목소리를 받으면 더 자연스럽게 들려요.</p><p><b>아이폰</b><br>설정 → 손쉬운 사용 → 읽기 및 말하기(말하기 콘텐츠) → 음성 → 한국어</p><p><b>맥</b><br>시스템 설정 → 손쉬운 사용 → 읽기 및 말하기(말하기 콘텐츠) → 시스템 음성 → 음성 관리 → 한국어</p><p><b>안드로이드</b><br>설정에서 '텍스트 음성 변환'을 찾아 → 음성 데이터 설치 → 한국어</p><p class="fine">기기와 버전에 따라 메뉴 이름이 조금 달라요. 받은 뒤 브라우저를 껐다가 다시 열어 주세요. 브라우저에 따라 받은 목소리가 나오지 않을 수 있어요.</p></div></details></div></details></section>
+    <section class="voice" aria-label="음성 안내"><div class="vk"><span>목소리</span><span class="vs" id="voKind" role="group" aria-label="목소리 고르기">${voiceOpts()}</span></div><button class="btn sub" id="readIt" type="button" aria-pressed="false">안내 듣기</button>
+      <span class="vs" role="group" aria-label="읽는 빠르기"><button type="button" data-vs="slow" aria-pressed="${voiceSlow()}">천천히</button><button type="button" data-vs="normal" aria-pressed="${!voiceSlow()}">보통</button></span><details class="acc vn" id="voNote"><summary>목소리가 울리거나 떨리면: 고음질 목소리 받는 방법</summary><div class="in"><p>아이폰과 맥은 아래 메뉴에서 <b>민수</b>를 받으면 남성 목소리로 들을 수 있어요. 받은 뒤 남성 단추를 누르세요.</p><p>목소리는 휴대전화나 컴퓨터에 있는 것을 써요. 약 정보를 밖으로 보내지 않기 위해서예요. 고음질 목소리를 받으면 더 자연스럽게 들려요.</p><p><b>아이폰</b><br>설정 → 손쉬운 사용 → 읽기 및 말하기(말하기 콘텐츠) → 음성 → 한국어</p><p><b>맥</b><br>시스템 설정 → 손쉬운 사용 → 읽기 및 말하기(말하기 콘텐츠) → 시스템 음성 → 음성 관리 → 한국어</p><p><b>안드로이드</b><br>설정에서 '텍스트 음성 변환'을 찾아 → 음성 데이터 설치 → 한국어</p><p class="fine">기기와 버전에 따라 메뉴 이름이 조금 달라요. 받은 뒤 브라우저를 껐다가 다시 열어 주세요. 브라우저에 따라 받은 목소리가 나오지 않을 수 있어요.</p></div></details></section>
     ${top.length?`<section class="card first"><h2>먼저 확인하세요</h2>${top.join("")}</section>`:""}
     <section class="card list" aria-label="처방받은 약"><h2>처방받은 약 ${g.items.length}개</h2>${meds}</section>
     <section class="card list" aria-label="더 알아보기"><h2>더 알아보기</h2>
       ${li("rowEasy","쉬운 약 설명","약마다 조심할 점",easy+aiBar())}
-      ${li("rowPair","함께 먹는 약",nB?`함께 먹으면 안 되는 조합 ${nB}개`:nD?`중복 확인이 필요한 약 ${nD}쌍`:pchk?"함께 먹어도 되는지 확인할 약이 있어요":"등록된 금기 조합이 없어요",skipped+pairs+pchk+dupg+g.check_scope_notes.map(n=>`<p class="fine">${esc(n)}</p>`).join(""))}
+      ${li("rowPair","함께 먹는 약",nB?`함께 드시면 안 되는 조합 ${nB}개`:nD?`중복 확인이 필요한 약 ${nD}쌍`:pchk?"함께 드셔도 되는지 확인할 약이 있어요":"등록된 금기 조합이 없어요",skipped+pairs+pchk+dupg+g.check_scope_notes.map(n=>`<p class="fine">${esc(n)}</p>`).join(""))}
       ${aprs?li("rowApr","허가·승인 확인",`${nA}가지`,aprs):""}
       ${li("rowQ","병원·약국에 물어볼 내용",'<span id="vqN"></span>','<div id="vqBox"></div>')}
       <details class="li" id="dxBox" style="display:none"><summary><span class="mt"><b>병명과 약의 효능</b><span class="ls">서류의 병명이 효능에 있는지</span></span></summary><div class="in"><div id="dxBody"></div><div id="dxMatch"></div><div id="dxNotes"></div></div></details>
@@ -1479,9 +1484,9 @@ const jong=w=>{const c=String(w||"").trim().slice(-1).charCodeAt(0);return c>=0x
 const shortNm=n=>String(n||"").replace(/\(.*$/,"").trim()||String(n||"");
 function banLines(pairs,names){
   const ps=(pairs||[]).length?pairs:((names||[]).length>1?[{drug_a:names[0],drug_b:names.slice(1).join(", ")}]:[]);
-  if(!ps.length)return "⚠ 함께 먹으면 안 되는 약(병용 금기)이 처방에 있어요. 드시기 전에 꼭 약사나 병원에 먼저 확인하세요.";
+  if(!ps.length)return "⚠ 함께 드시면 안 되는 약(병용 금기)이 처방에 있어요. 드시기 전에 꼭 약사나 병원에 먼저 확인하세요.";
   const seen=new Set(),ls=[];ps.forEach(p=>{const a=shortNm(p.drug_a),b=shortNm(p.drug_b),k=[a,b].sort().join("|");if(seen.has(k))return;seen.add(k);
-    ls.push(`「${esc(a)}」${jong(a)?"과":"와"} 「${esc(b)}」${jong(b)?"은":"는"} 함께 먹으면 안 되는 약(병용 금기)이에요.`)});
+    ls.push(`「${esc(a)}」${jong(a)?"과":"와"} 「${esc(b)}」${jong(b)?"은":"는"} 함께 드시면 안 되는 약(병용 금기)이에요.`)});
   return "⚠ "+ls.join("<br>")+"<br>드시기 전에 꼭 약사나 병원에 먼저 확인하세요."}
 function banDiv(pairs,names){return `<div class="sent lvban prio">${banLines(pairs,names)}</div>`}
 // 허가 효능에서 병명을 찾지 못했거나 승인·나이 확인이 필요한 약(12/28): 안내서·시간표·상담에 같은 모양으로 강조한다. 승인 여부를 판정하지 않고, 승인은 병원·약 정보는 약국에 묻게 한다.
@@ -1504,7 +1509,7 @@ function drawToday(t,tm,rkOf){const box=$("#todayBox");if(!box)return;const isBa
     return `<li class="tk${me[c.key]?" ok":""}${next===c?" nx":""}"><div class="tt"><b>${esc(c.label)}</b>${tm(c)?`<span>${clock(tm(c))}</span>`:""}</div>
       ${L.map(x=>`<div class="tm1"><b>${esc(x.drug_name.replace(/\(.*$/,"").trim())}</b> ${esc(x.dose_label||"")}${rkOf(x.drug_name)==="a"?'<div class="tapr">◆ 병원과 약국에 먼저 확인하세요</div>':""}</div>`).join("")}
       ${tm(c)?`<button type="button" class="btn sub tkb" data-took="${esc(c.key)}" aria-pressed="${!!me[c.key]}">${me[c.key]?"✓ 복용했어요":"약을 복용하셨으면 눌러 주세요"}</button>`:""}</li>`};
-  box.innerHTML=`<h2>오늘 복용할 약 <span class="ls">${now.getMonth()+1}월 ${now.getDate()}일</span></h2>${banN.length?`<div class="sent lvban"><b>드시기 전에 먼저 확인할 약</b>${banN.map(n=>`<div class="tm1"><b>${esc(n)}</b></div>`).join("")}<p class="tban">허가 문서나 식약처 자료에 금기로 적힌 약이라 복용 시간을 안내하지 않아요. 약사·병원에 먼저 문의하세요. 이미 드셨다면 다음 약을 드시기 전에 바로 약사·병원에 알리고 어떻게 할지 물어보세요.</p></div>`:""}${banN.length&&S.length?`<h3>다른 약</h3>`:""}<p class="nxt">${next?`다음 약은 <b>${esc(next.label)} ${clock(tm(next))}</b>이에요`:timed.length&&done===timed.length?"오늘 약을 모두 복용하셨어요":""}</p>
+  box.innerHTML=`<h2>오늘 복용할 약 <span class="ls">${now.getMonth()+1}월 ${now.getDate()}일</span></h2>${banN.length?`<div class="sent lvban"><b>드시기 전에 먼저 확인할 약</b>${banN.map(n=>`<div class="tm1"><b>${esc(n)}</b></div>`).join("")}<p class="tban">허가 문서나 식약처 자료에 금기로 적힌 약이라 복용 시간을 안내하지 않아요. 약사·병원에 먼저 문의하세요. 이미 드셨다면 다음 약을 드시기 전에 바로 조제한 약국이나 처방받은 병원에 알리고 어떻게 할지 물어보세요.</p></div>`:""}${banN.length&&S.length?`<h3>다른 약</h3>`:""}<p class="nxt">${next?`다음 약은 <b>${esc(next.label)} ${clock(tm(next))}</b>이에요`:timed.length&&done===timed.length?"오늘 약을 모두 복용하셨어요":""}</p>
     <ul class="tks">${timed.concat(rest).map(slot).join("")}</ul><p class="fine${S.length?"":" hide"}">시각은 예시예요. '전체 시간표'에서 바꿀 수 있어요. 표시한 내용은 이 기기에만 남아요.</p>`;
   box.querySelectorAll("[data-took]").forEach(b=>b.onclick=()=>{const o=tookGet();o[td]=o[td]||{};if(o[td][b.dataset.took])delete o[td][b.dataset.took];else o[td][b.dataset.took]=1;tookSet(o);drawToday(t,tm,rkOf);const n=box.querySelector(`[data-took="${b.dataset.took}"]`);if(n)n.focus()})}
 async function openSchedule(){try{docSync();
@@ -1518,7 +1523,7 @@ async function openSchedule(){try{docSync();
   const tm=c=>saved[c.key]||c.example_time||"";
   const rn=r.risk_names||{ban:[],dup:[]},risk=(rn.ban||[]).length>0||(rn.dup||[]).length>0;restoreDxf();const dxN=dxNames(),dxr=dxN.length>0;
   const G=window.__g||{},aprN=aprItems(G).map(it=>shortNm(it.item_name)),hasApr=aprN.length>0;
-  const topN=dxTopList().flatMap(x=>x.rows.map(t=>t.drug.trim()));  // 병 때문에 먹으면 안 된다고 적힌 약도 오늘 복용할 약에서 뺀다
+  const topN=dxTopList().flatMap(x=>x.rows.map(t=>t.drug.trim()));  // 병 때문에 드시면 안 된다고 적힌 약도 오늘 복용할 약에서 뺀다
   const rkOf=n=>[...(rn.ban||[]),...topN].some(m=>n.includes(m)||m.includes(n))?"b":(rn.dup||[]).some(m=>n.includes(m)||m.includes(n))?"d":aprN.some(m=>n.includes(m)||m.includes(n))?"a":dxN.some(m=>n.includes(m)||m.includes(n))?"x":"";
   const cell=c=>c.length?c.map(x=>{const k=rkOf(x.drug_name)||(x.warn?"b":"");return `<div class="sent${k==="b"?" lvban":k==="d"?" lvdup":k==="a"?" lvapr":k==="x"?" lvdx":""}"><b>${esc(x.drug_name)}</b> ${k!=="b"&&x.dose_label?(/^[\d.]+$/.test(x.dose_label)?esc(x.dose_label)+" <span class='note'>(단위 표시 없음)</span>":esc(x.dose_label)):""}${k==="b"?' <span class="rk b">먹기 전 약사·병원 확인</span>':k==="d"?' <span class="rk d">※ 겹침 확인</span>':k==="a"?' <span class="rk a">◆ 병원·약국에 확인</span>':k==="x"?' <span class="rk x">◈ 병명 확인·복약지도</span>':""}${k&&k!=="x"&&dxN.some(m=>x.drug_name.includes(m)||m.includes(x.drug_name))?' <span class="rk x">◈ 병명 확인·복약지도</span>':""}${x.notes.map(n=>`<sup>${n}</sup>`).join("")}</div>`}).join(""):"<span class='note'>-</span>";
   const rowHead=w=>{const d=w.day_from===w.day_to?`${w.day_from}일차`:`${w.day_from}~${w.day_to}일차`;
@@ -1527,11 +1532,11 @@ async function openSchedule(){try{docSync();
     <tbody>${t.rows.map(w=>`<tr><td>${rowHead(w)}</td>${t.columns.map(c=>`<td data-s="${esc(c.label)}"${(w.cells[c.key]||[]).length?"":' class="none"'}>${cell(w.cells[c.key]||[])}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`:'<div class="card">표에 넣을 약이 없어요.</div>';
   const fnotes=t.footnotes.length?`<div class="card"><h2>주석</h2>${t.footnotes.map(f=>`<div class="sent"><sup>${f.n}</sup> ${f.kind==="PAIR"?"⚠ 함께 먹는 약 · ":f.kind==="MEAL"?"식사 기준 · ":""}<b>${esc(f.drug)}</b> ${esc(f.text)}${f.source?`<div class="fine">출처: ${esc(f.source)}</div>`:""}</div>`).join("")}</div>`:"";
   const more=`${(r.dup_notes||[]).length?`<div class="card plain"><h2>같은 성분·같은 효과(효능군)로 올라 있는 약</h2>${r.dup_notes.map(n=>`<div class="sent lvdup">${esc(n)}</div>`).join("")}<p class="note">중복해서 드시는 것은 아닌지 약사에게 확인하세요. 목록에 없다고 안전하다는 뜻은 아니에요.</p></div>`:""}${(r.added_items||[]).length?`<div class="card"><h2>직접 추가했거나 시간을 정하지 못한 약</h2><p class="note">처방에서 복용 방법을 찾지 못해 시간표 칸에는 넣지 않았어요. 식약처 허가 문서의 용법 원문을 보여 드려요. 정확한 시간은 약사에게 확인하세요.</p>${r.added_items.map(a=>{const k=rkOf(a.item_name);return `<div class="sent${k==="b"?" lvban":k==="d"?" lvdup":k==="a"?" lvapr":""}"><b>${esc(a.item_name)}</b>${k==="b"?' <span class="rk b">먹기 전 약사·병원 확인</span>':k==="d"?' <span class="rk d">※ 겹침 확인</span>':k==="a"?' <span class="rk a">◆ 병원·약국에 확인</span>':""}${a.usage.length?a.usage.map(u=>`<div class="note">${esc(u)}</div>`).join(""):'<div class="note">허가 문서에서 용법을 찾지 못했어요. 약사에게 확인하세요.</div>'}</div>`}).join("")}</div>`:""}${r.unscheduled.length?`<div class="card warn"><h2>칸에 나누지 못한 약</h2>${r.unscheduled.map(u=>`<div class="sent"><b>${esc(u.drug_name)}</b><div class="note">${esc(u.reason)}</div></div>`).join("")}</div>`:""}${fnotes}`,sNote=`<p class="note">${esc(r.note)}</p>${(r.merge_notes||[]).map(n=>`<p class="note">${esc(n)}</p>`).join("")}<p class="note">${t.start_date?`처방일(${esc(t.start_date)})부터 계산했어요.`:esc(t.start_note)} ${esc(t.time_note)}</p>`;
-  const alarm=`${t.columns.length?`<div class="card"><h2>알림 받기</h2>${risk?`<div class="sent lvban prio">⚠ 알림은 복용 시각만 알려 드려요. 함께 먹으면 안 되는 약·겹치는 약은 드시기 전에 약사·병원에 먼저 확인하세요.</div><label class="note" style="display:block;margin:6px 0"><input type="checkbox" id="rkOk"> 약사·병원에 확인했거나 확인하기로 했어요</label>`:""}<p class="note">위 표의 시각(바꾼 시각이 있으면 그 시각)으로 캘린더 알림 파일을 만들어요. 파일을 열면 휴대폰·컴퓨터 캘린더에 매일 알림이 등록돼요. 알림에는 약 이름이 들어가지 않고 ${risk||dxr||hasApr?"\"복약 전 약사·병원 확인이 필요한 약이 있어요\"":"\"복약 시각이에요\""}만 표시돼요. 파일은 서버에 저장되지 않고 내 기기로만 내려받아요. 캘린더에 넣으면 그 캘린더의 동기화 설정을 따라요. 표의 시각은 예시이니, 처방 안내와 다르면 시각을 먼저 바꿔 주세요.</p><button class="btn" id="dlIcs"${risk?" disabled":""}>알림 파일(.ics) 받기</button> <button class="btn sub" id="onNt"${risk?" disabled":""}>이 화면에서 알림 켜기</button> <button class="btn sub" id="tstNt"${risk?" disabled":""}>10초 뒤 테스트 알림</button><p class="note" id="ntMsg">화면에서 켜는 알림은 이 화면(브라우저)이 열려 있을 때만 와요. 앱을 닫아도 오는 알림은 이후에 추가할 예정이에요.</p></div>`:""}`;
+  const alarm=`${t.columns.length?`<div class="card"><h2>알림 받기</h2>${risk?`<div class="sent lvban prio">⚠ 알림은 복용 시각만 알려 드려요. 함께 드시면 안 되는 약·겹치는 약은 드시기 전에 약사·병원에 먼저 확인하세요.</div><label class="note" style="display:block;margin:6px 0"><input type="checkbox" id="rkOk"> 약사·병원에 확인했거나 확인하기로 했어요</label>`:""}<p class="note">위 표의 시각(바꾼 시각이 있으면 그 시각)으로 캘린더 알림 파일을 만들어요. 파일을 열면 휴대폰·컴퓨터 캘린더에 매일 알림이 등록돼요. 알림에는 약 이름이 들어가지 않고 ${risk||dxr||hasApr?"\"복약 전 약사·병원 확인이 필요한 약이 있어요\"":"\"복약 시각이에요\""}만 표시돼요. 파일은 서버에 저장되지 않고 내 기기로만 내려받아요. 캘린더에 넣으면 그 캘린더의 동기화 설정을 따라요. 표의 시각은 예시이니, 처방 안내와 다르면 시각을 먼저 바꿔 주세요.</p><button class="btn" id="dlIcs"${risk?" disabled":""}>알림 파일(.ics) 받기</button> <button class="btn sub" id="onNt"${risk?" disabled":""}>이 화면에서 알림 켜기</button> <button class="btn sub" id="tstNt"${risk?" disabled":""}>10초 뒤 테스트 알림</button><p class="note" id="ntMsg">화면에서 켜는 알림은 이 화면(브라우저)이 열려 있을 때만 와요. 앱을 닫아도 오는 알림은 이후에 추가할 예정이에요.</p></div>`:""}`;
   $("#sch").innerHTML=`<div class="row"><button class="btn sub" id="backGd">← 안내서로</button></div>
     <h1>복약 시간표</h1>${(rn.ban||[]).length?banDiv((window.__g||{}).pairs,rn.ban):""}${aprDiv(window.__g||{})}${dxBanner()}${(rn.dup||[]).length?`<div class="sent lvdup prio">성분이 같은 약이 있어요. 중복해서 드시는 것은 아닌지 먼저 확인하세요.</div>`:""}
     ${r.empty?'<div class="card">시간표에 넣을 약이 없어요.</div>':`<section class="card" id="todayBox"></section>`}
-    ${(r.ban_notes||[]).length?`<div class="card ban"><h2>함께 먹으면 안 되는 약</h2>${r.ban_notes.map(n=>`<div class="sent lvban"><span class="tag red">함께 먹으면 안 됨(병용 금기)</span> <b>${esc(n.drugs.join(" + "))}</b><details class="acc"><summary>이유와 원문 보기</summary><div class="in">${esc(n.text)}<div class="fine">출처: 식약처 함께 먹으면 안 되는 약 정보(병용 금기, DUR)</div></div></details></div>`).join("")}</div>`:""}
+    ${(r.ban_notes||[]).length?`<div class="card ban"><h2>함께 드시면 안 되는 약</h2>${r.ban_notes.map(n=>`<div class="sent lvban"><span class="tag red">함께 드시면 안 됨(병용 금기)</span> <b>${esc(n.drugs.join(" + "))}</b><details class="acc"><summary>이유와 원문 보기</summary><div class="in">${esc(n.text)}<div class="fine">출처: 식약처 함께 드시면 안 되는 약 정보(병용 금기, DUR)</div></div></details></div>`).join("")}</div>`:""}
     <section class="card list">${r.empty?"":liRow("rowAll","전체 시간표","날짜별로 보고 시각을 바꿀 수 있어요",sNote+tbl+(t.pair_note&&!(r.ban_notes||[]).length?`<p class="note">${esc(t.pair_note)}</p>`:""))}
       ${alarm?liRow("rowAlarm","알림 받기","정한 시각에 알려 드려요",alarm):""}
       ${hasApr?liRow("rowAprS","허가·승인 확인",esc(((window.__g||{}).approval_banner)?"병원에 확인할 약이 있어요":"승인 절차가 필요할 수 있는 약"),`${aprItems(G).map(it=>`<div class="sent lvapr"><b>${esc(it.item_name)}</b><div class="note">${esc(((G.approval_notes||[]).find(n=>n.drugs.includes(it.item_name))||{}).text||"필요한 승인과 동의 절차를 마쳤는지 병원에 확인하세요.")}</div></div>`).join("")}`):""}
@@ -1550,7 +1555,7 @@ async function openSchedule(){try{docSync();
       const tv=(saved[c.key]||c.example_time).split(":");const d=new Date(base);d.setDate(d.getDate()+w.day_from-1);
       const ds=`${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}T${tv[0]}${tv[1]}00`;
       out.push("BEGIN:VEVENT",`UID:ansim-${DOC}-${k++}@ansim`,`DTSTAMP:${stamp}`,`DTSTART;TZID=Asia/Seoul:${ds}`,`DURATION:PT10M`,
-        `RRULE:FREQ=DAILY;COUNT=${w.day_to-w.day_from+1}`,`SUMMARY:${RMSG}`,`DESCRIPTION:${risk?"함께 먹으면 안 되거나 겹치는 약이 있어요. 드시기 전에 약사·병원에 먼저 확인하세요.":hasApr?"병원과 약국에 확인할 약이 있어요. 처방한 이유와 필요한 승인을 병원에 확인하세요.":dxr?"병명과 관련된 주의 문구가 있는 약이 있어요. 복약지도를 받고 드세요.":"안심 약지기 복약 시간표를 확인하세요. 정확한 복용은 처방 안내를 따르세요."}`,
+        `RRULE:FREQ=DAILY;COUNT=${w.day_to-w.day_from+1}`,`SUMMARY:${RMSG}`,`DESCRIPTION:${risk?"함께 드시면 안 되거나 겹치는 약이 있어요. 드시기 전에 약사·병원에 먼저 확인하세요.":hasApr?"병원과 약국에 확인할 약이 있어요. 처방한 이유와 필요한 승인을 병원에 확인하세요.":dxr?"병명과 관련된 주의 문구가 있는 약이 있어요. 복약지도를 받고 드세요.":"안심 약지기 복약 시간표를 확인하세요. 정확한 복용은 처방 안내를 따르세요."}`,
         "BEGIN:VALARM","ACTION:DISPLAY",`DESCRIPTION:${RMSG}`,"TRIGGER:PT0M","END:VALARM","END:VEVENT")}));
     out.push("END:VCALENDAR");const b=new Blob([out.join("\r\n")],{type:"text/calendar"});const a=document.createElement("a");
     a.href=URL.createObjectURL(b);a.download="안심 약지기_복약알림.ics";a.click();
@@ -1949,7 +1954,7 @@ function careWizard(n){const w=document.getElementById("careW");
       <label for="cwNP">등록 사실을 알릴 다른 가족 휴대전화번호(선택)</label><input id="cwNP" inputmode="tel" maxlength="20">
       <div class="note">${CARE_RESP}</div><details><summary>이분이 내용을 이해하기 어려우시면</summary>${CARE_NOCONSENT}</details>
       <button class="btn sub" type="button" onclick="careWizard(2)">이전</button><button class="btn" type="button" id="cwNext">다음</button></div>`;
-    $("#cwSpeak").onclick=()=>{try{const u=new SpeechSynthesisUtterance(consentText);const {v}=voicePick();u.lang="ko-KR";if(v)u.voice=v;u.rate=.9;speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}};
+    $("#cwSpeak").onclick=()=>{try{const u=new SpeechSynthesisUtterance(consentText);const {v}=voicePick();u.lang="ko-KR";if(v)u.voice=v;u.rate=vRate();speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}};
     const cv=$("#cwSig"),cx=cv.getContext("2d");let pts=[],down=false;CW.sig="";cx.lineWidth=3;cx.lineCap="round";cx.strokeStyle="#222";
     const pos=e=>{const r=cv.getBoundingClientRect();return [Math.round((e.clientX-r.left)*cv.width/r.width),Math.round((e.clientY-r.top)*cv.height/r.height)]};
     cv.onpointerdown=e=>{down=true;cv.setPointerCapture(e.pointerId);const [x,y]=pos(e);pts.push(`M${x} ${y}`);cx.beginPath();cx.moveTo(x,y)};

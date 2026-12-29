@@ -48,7 +48,7 @@ def test_용량_조건이_붙은_병용_금기는_단정하지_않는다():
     assert got and got[0]["cond"] is True
     items = [{"item_seq": "1", "item_name": "가나정"}, {"item_seq": "2", "item_name": "다라정"}]
     head = answer_pairs(items, got)["headline"]
-    assert "의사나 약사에게 확인하세요" in head and "함께 먹으면 안 되는 조합" not in head
+    assert "의사나 약사에게 확인하세요" in head and "함께 드시면 안 되는 조합" not in head
 
 
 def test_상담_답은_허가_문서_출처를_밝힌다():

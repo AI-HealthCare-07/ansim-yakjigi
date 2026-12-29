@@ -553,7 +553,7 @@ async def _build_schedule(uid: int, document_id: uuid.UUID, extra: list[dict], a
             seen_ban.add(key)
             risk_ban.update(PAREN.sub("", names.get(q, q)).strip() for q in (pr["item_seq_a"], pr["item_seq_b"]))
             ban_notes.append({"drugs": [PAREN.sub("", names.get(q, q)).strip() for q in (pr["item_seq_a"], pr["item_seq_b"])],
-                              "text": (pr.get("prohbt_content") or "").strip() or "식약처 금기·주의 정보에 함께 먹으면 안 되는 약으로 등록되어 있어요."})
+                              "text": (pr.get("prohbt_content") or "").strip() or "식약처 금기·주의 정보에 함께 드시면 안 되는 약으로 등록되어 있어요."})
     for q in sorted(same_seqs):  # 같은 약이 서로 다른 서류(또는 직접 추가)에 또 올라 있음
         nm = PAREN.sub("", names.get(q, q)).strip()
         risk_dup.add(nm)
