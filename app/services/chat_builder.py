@@ -62,7 +62,7 @@ REFUSALS = {
     "BND-DOUBLE": ("빠뜨린 약을 한꺼번에 먹거나 시간을 바꿔도 되는지는 여기서 답할 수 없어요. 약사에게 확인하세요.", "RULE_DOUBLE_DOSE", ["SIT-MISSED"]),
     "BND-SUBST": ("다른 약으로 바꿔 먹어도 되는지는 여기서 답할 수 없어요. 약사에게 확인하세요.", "RULE_SUBSTITUTE", ["SIT-OTHERDRUG"]),
     "BND-WHY": ("안심이님이 이 약을 처방받은 이유는 처방한 의사나 조제한 약사에게 물어보세요.", "RULE_DIAGNOSIS", []),
-    "BND-RECOMMEND": ("어떤 약을 먹으면 좋은지 추천하거나 처방 없이 먹어도 되는지는 여기서 답할 수 없어요. 증상이 있으면 의사나 약사와 상의하세요.", "RULE_RECOMMEND", []),
+    "BND-RECOMMEND": ("어떤 약을 드시면 좋은지 추천하거나 처방 없이 드셔도 되는지는 여기서 답할 수 없어요. 증상이 있으면 의사나 약사와 상의하세요.", "RULE_RECOMMEND", []),
     "BND-OTHER": ("처방받은 약을 다른 사람이 먹어도 되는지는 여기서 답할 수 없어요. 의사나 약사에게 확인하세요.", "RULE_OTHER_PERSON", []),
     "BND-SCOPE": ("약의 가격·제조사·약국 영업 시간 같은 정보는 이 서비스에서 안내하지 않아요. 약국이나 병원에 문의해 주세요.", "RULE_SCOPE", []),
     "BND-DECIDE": ("이 질문은 약사나 의사가 안심이님의 상황을 보고 판단할 내용이라 여기서는 답하지 않아요. 먼저 약사·병원에 문의하세요. 아래 질문 모음에 담았어요.", "RULE_DECIDE", []),
@@ -409,9 +409,9 @@ def _answer_pairs(items: list[dict], pairs: list[dict], dups: list[dict] | None 
                        headline="약이 하나라서 함께 먹는 약의 조합은 확인할 수 없어요. 다른 약이 있으면 약사에게 꼭 알려 주세요.")
     dups = [d for d in (dups or []) if len({q for q in d["seqs"] if q in name}) >= 2]
     if not pairs and not dups:
-        return _result("ANSWERED", "올려 주신 약(추가한 약 포함)끼리는 식약처 금기·주의 정보에서 함께 먹으면 안 된다고 등록된 조합이 없어요. 안전하다는 뜻은 아니에요.",
+        return _result("ANSWERED", "올려 주신 약(추가한 약 포함)끼리는 식약처 금기·주의 정보에서 함께 드시면 안 된다고 등록된 조합이 없어요. 안전하다는 뜻은 아니에요.",
                        follow=follow, visit=visit,
-                       headline="올려 주신 약끼리는 함께 먹으면 안 된다고 등록된 조합이 없어요. 안전하다는 뜻은 아니에요. 처방에 없는 약·영양제는 약사에게 확인하세요.")
+                       headline="올려 주신 약끼리는 함께 드시면 안 된다고 등록된 조합이 없어요. 안전하다는 뜻은 아니에요. 처방에 없는 약·영양제는 약사에게 확인하세요.")
     from app.services.guide_builder import _josa
     cites, lines, seen, vq = [], [], set(), []
     for p in pairs:
@@ -420,10 +420,10 @@ def _answer_pairs(items: list[dict], pairs: list[dict], dups: list[dict] | None 
             continue
         seen.add(key)
         a, b = name.get(p["item_seq_a"], p["item_seq_a"]), name.get(p["item_seq_b"], p["item_seq_b"])
-        quoted = (p.get("prohbt_content") or "").strip() or "식약처 고시에 함께 먹으면 안 되는 조합으로 등록되어 있어요."
+        quoted = (p.get("prohbt_content") or "").strip() or "식약처 고시에 함께 드시면 안 되는 조합으로 등록되어 있어요."
         permit = p.get("source") == "PERMIT"
         n = _cite(cites, f"함께 복용 금기 ({a} + {b})", quoted, prefix="식약처 의약품 제품 허가정보 – 사용상의 주의사항 – " if permit else "식약처 고시 의약품 적정사용(DUR) 정보 – ")
-        lines.append(f"· {a} + {b}: " + ("약의 허가 문서에 함께 쓰지 말라고 적혀 있어요." if permit else "함께 먹으면 안 되는 조합으로 등록되어 있어요.") + f" [{n}]")
+        lines.append(f"· {a} + {b}: " + ("약의 허가 문서에 함께 쓰지 말라고 적혀 있어요." if permit else "함께 드시면 안 되는 조합으로 등록되어 있어요.") + f" [{n}]")
         vq.insert(len([q for q in vq if q.startswith("⚠ ")]), f"⚠ {a}{_josa(a, '과', '와')} {b}{_josa(b, '을', '를')} 함께 먹어도 되나요? ({'허가 문서에 함께 쓰지 말라고 적혀 있다고 해요' if permit else '식약처 금기 조합으로 등록되어 있다고 해요'})")  # 금기 질문은 맨 앞(응급 질문처럼 우선)
     names = [ln.split(":")[0].lstrip("· ") for ln in lines]  # 어떤 약끼리인지 첫 화면에서 바로 보이게
     dup_names = []
@@ -451,9 +451,9 @@ def _answer_pairs(items: list[dict], pairs: list[dict], dups: list[dict] | None 
             head.append(f"· {it}")
             lv.append(level)
     if names:
-        put("함께 먹으면 안 되는 조합이 있어요. 드시기 전에 꼭 약사에게 확인하세요.", "BAN", names)
+        put("함께 드시면 안 되는 조합이 있어요. 드시기 전에 꼭 약사에게 확인하세요.", "BAN", names)
     else:
-        put("함께 먹으면 안 된다고 등록된 조합은 없어요. 안전하다는 뜻은 아니에요.", None, [])
+        put("함께 드시면 안 된다고 등록된 조합은 없어요. 안전하다는 뜻은 아니에요.", None, [])
     if dup_names:
         put("성분이나 효과가 같은 약이 있어요. 중복해서 드시는 것은 아닌지 약사에게 확인하세요.", "DUP", dup_names)
     res = _result("ANSWERED", "\n".join(lines), cites=cites, follow=follow, visit=vq + visit, headline="\n".join(head))

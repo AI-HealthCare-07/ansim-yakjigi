@@ -92,3 +92,13 @@ def test_voice_hint_has_no_health_info_and_yields_to_guide():
     assert '$("#showGuide").onclick=async()=>{voiceHint();' in html
     speak = html[html.index("function speak(g){") :][:500]
     assert speak.index("hintStop()") < speak.index("y.speaking||y.pending")
+
+
+def test_voice_choice_comes_before_listening_and_keeps_natural_speed():
+    """목소리는 [안내 듣기]보다 먼저 고르고, 기본 음질 목소리는 빠르기를 바꾸지 않아 울리지 않게 한다(12/29)."""
+    from pathlib import Path
+    html = Path("app/static/review.html").read_text(encoding="utf-8")
+    box = html[html.index('<section class="voice"'):]
+    assert box.index('id="voKind"') < box.index('id="readIt"')
+    assert "vRate=()=>voiceSlow()&&vBest(voicePick().v)?.9:1" in html
+    assert "u.pitch" not in html and "u.rate=.9" not in html
