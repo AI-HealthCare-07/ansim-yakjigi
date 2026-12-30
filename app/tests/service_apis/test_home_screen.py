@@ -102,3 +102,15 @@ def test_voice_choice_comes_before_listening_and_keeps_natural_speed():
     assert box.index('id="voKind"') < box.index('id="readIt"')
     assert "vRate=()=>voiceSlow()&&vBest(voicePick().v)?.9:1" in html
     assert "u.pitch" not in html and "u.rate=.9" not in html
+
+
+def test_signup_password_is_separate_and_confirmed():
+    """가입 비밀번호는 로그인 칸과 따로 받고 한 번 더 확인하며, 로그인과 가입을 오가면 비운다(12/30)."""
+    from pathlib import Path
+    html = Path("app/static/review.html").read_text(encoding="utf-8")
+    assert 'id="aPwNew" type="password" autocomplete="new-password"' in html
+    assert 'id="aPwNew2" type="password" autocomplete="new-password"' in html
+    assert 'if(p!==$("#aPwNew2").value)return' in html
+    assert 'const password=$(UP?"#aPwNew":"#aPw").value' in html
+    assert "if(up!==UP){pwClear();" in html
+    assert 'sessionStorage.setItem("ansim_out","1")' in html
