@@ -5,6 +5,7 @@
 
 - 서비스: https://ansimyakjigi.com/app
 - 제출 산출물: [`docs/submit`](docs/submit)
+- 시연 안내와 가상 서류: [`docs/demo`](docs/demo)
 
 > 복약이는 진단하거나 처방하지 않고, 약을 먹어도 되는지와 건강보험 승인 여부를 판정하지 않습니다. 확인할 내용을 알려 드리고 병원과 약국에 묻도록 안내합니다.
 
